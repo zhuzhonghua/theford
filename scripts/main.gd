@@ -51,6 +51,9 @@ const NavigationSystem := preload("res://scripts/systems/navigation_system.gd")
 const SaveSystem := preload("res://scripts/systems/save_system.gd")
 const InputRouter := preload("res://scripts/systems/input_router.gd")
 const WorldSystem := preload("res://scripts/systems/world_system.gd")
+const MapSystem := preload("res://scripts/systems/map_system.gd")
+const RuntimeSystem := preload("res://scripts/systems/runtime_system.gd")
+const AudioSystem := preload("res://scripts/systems/audio_system.gd")
 ## Hotkey -> panel name. One table for the whole shell (HUD buttons and
 ## acceptance use the same panel registry).
 const PANEL_KEYS := {
@@ -87,6 +90,9 @@ var nav: NavigationSystem = null
 var saver: SaveSystem = null
 var input_router: InputRouter = null
 var world_sys: WorldSystem = null
+var map_sys: MapSystem = null
+var runtime: RuntimeSystem = null
+var audio_sys: AudioSystem = null
 var _restarting := false
 var _saving := false
 var _loading := false
@@ -198,6 +204,15 @@ func _ready() -> void:
 	world_sys = WorldSystem.new()
 	add_child(world_sys)
 	world_sys.setup(self)
+	map_sys = MapSystem.new()
+	add_child(map_sys)
+	map_sys.setup(self)
+	runtime = RuntimeSystem.new()
+	add_child(runtime)
+	runtime.setup(self)
+	audio_sys = AudioSystem.new()
+	add_child(audio_sys)
+	audio_sys.setup(self)
 	_setup_gm(font)
 	_setup_audio()
 	_setup_world()
@@ -270,259 +285,10 @@ func _setup_gm(font: Font) -> void:
 	add_child(gm)
 	gm.setup(self, font)
 
-## BGM player is created early; the stream is loaded from the catalog once
-## the Scheme bridge is up (see _start_bgm). This keeps asset paths in
-## data/catalog.scm — changing the track needs no GDScript edit.
-func _setup_audio() -> void:
-	# Be defensive: a scene reload must never leave two BGM players running
-	# (that used to sound like the track overlapping itself after a restart).
-	for child in get_children():
-		if child.name == "BGM":
-			child.queue_free()
-	var bgm := AudioStreamPlayer.new()
-	bgm.name = "BGM"
-	bgm.bus = "Music"
-	bgm.volume_db = -10.0
-	add_child(bgm)
-	# One-shot cues, ambience beds and bus routing all live in the Audio
-	# autoload. This shell only owns the map's BGM player; everything else is
-	# fired by key so the cue table stays in data/catalog.scm.
-
-## Play a catalogued sound effect once. Delegated to the Audio autoload so the
-## death/quest jingles and every other cue share one mixer and one bus split.
-func _play_sfx(key: String) -> void:
-	Audio.play(key)
-
-## Kick off BGM for the starting map once the bridge is up.
-func _start_bgm() -> void:
-	await _play_music_for_map(_current_map_id)
-
-## Switch the BGM stream if `map_id` declares a different track than the one
-## currently playing. No-op when the track is unchanged (e.g. the same peaceful
-## theme inside the smithy and out in the village).
-func _play_music_for_map(map_id: String) -> void:
-	var key_v: Variant = await Game.call_async("game:map-music", [map_id])
-	var key := str(key_v) if key_v != null else ""
-	if key == "" or key == _current_music:
-		return
-	_current_music = key
-	var path: Variant = await Game.call_async("game:catalog-music", [key])
-	if path == null or str(path) == "":
-		return
-	var theme_stream: AudioStream = load("res://" + str(path))
-	if theme_stream == null:
-		return
-	if theme_stream is AudioStreamOggVorbis:
-		theme_stream.loop = true
-	var bgm: AudioStreamPlayer = get_node_or_null("BGM")
-	if bgm == null:
-		return
-	bgm.stop()  # never let two streams of the same track overlap
-	bgm.stream = theme_stream
-	bgm.play()
-
 ## ------------------------------------------------------------------ world --
 
 ## Player-facing words for quest targets; the raw entity id is not useful
 ## feedback, and "只有一行提示" was exactly the complaint about the winch.
-func _target_feedback(target_id: String, moved: bool) -> String:
-	if moved:
-		match target_id:
-			"winch": return "缆绳接好了！去告诉老王，渡船可以下了。"
-			"axun": return "阿笋终于说出实情。"
-			"river-mud": return "泥印记下了，再去看看断缆。"
-			"rope-end": return "断口是刀割的，线索齐了。"
-			_: return "任务进展：" + target_id
-	match target_id:
-		"winch": return "绞盘还缺一截缆绳。先找阿笋问清旧缆绳的事（按 J 看任务）。"
-		"axun": return "阿笋把绳头往怀里藏，再跟他搭句话试试。"
-		_: return ""
-
-func _update_verb_hint() -> void:
-	var hint := ""
-	if player != null and Game.booted:
-		hint = Modals.verb_hint()
-		if hint == "":
-			var tool_in_hand := str(Game.snapshot.get("held", "")) != ""
-			var creature := _nearest_creature(player.position, 40.0)
-			if creature != null:
-				hint = "F 攻击史莱姆" if tool_in_hand else "F 需要装备武器（I 装备）"
-			else:
-				var tree: Array = _nearest_of_types(player.position, 48.0, ["fixture/tree"])
-				if tree[0] != null:
-					hint = "F 砍树" if tool_in_hand else "F 需要装备斧头（I 装备）"
-				else:
-					# Same target as the real E press, so the hint never lies.
-					var pick := _e_target()
-					match pick.get("kind", ""):
-						"entity":
-							var inter := str(pick.get("id", ""))
-							var itype := str(_entity_types.get(inter, ""))
-							if itype == "fixture/sign":
-								hint = "E 阅读木牌"
-							elif itype == "fixture/container/chest":
-								hint = "E 打开箱子"
-							elif inter == "winch":
-								hint = "E 查看渡船" if _fact_true("ford.ferry-open") else "E 接缆绳"
-							elif inter == "axun":
-								hint = "E 问阿笋"
-							else:
-								hint = "E 查看线索"
-						"npc":
-							var npc: Node2D = pick.get("node") as Node2D
-							if npc != null:
-								var display := str(npc.get("display_name"))
-								hint = "E 与%s交谈" % display if display != "" else "E 交谈"
-	if hint != _verb_hint:
-		_verb_hint = hint
-		_refresh_hud()
-		if hud_bar != null:
-			hud_bar.set_hint(hint)
-
-## F key — use whatever tool the player carries on the nearest tree. Scheme
-## decides whether the bag holds an axe; without one no rule matches and the
-## effect list comes back empty (the "no axe, no effect" check is structural).
-func _fire_use_action() -> void:
-	if player == null:
-		return
-	# A creature in melee range takes priority over a tree: in a fight F means
-	# "swing at the thing that is biting you". Otherwise the verb is unchanged.
-	var target_id := ""
-	var creature := _nearest_creature(player.position, 48.0)
-	if creature != null:
-		target_id = _creature_entity_id(creature)
-	if target_id == "":
-		var hit: Array = _nearest_of_types(player.position, 48.0, ["fixture/tree"])
-		target_id = str(hit[0]) if hit[0] != null else ""
-	if target_id == "":
-		return
-	last_used_id = target_id
-	var effects: Variant = await Game.call_async("game:use", ["player", target_id])
-	_apply_effects(effects)
-	# A blow may have killed the creature (spawning loot); refresh the bag view.
-	Game.send("game:bag")
-
-## E helper: fire impulse/handle on a sign or chest. The rule decides whether
-## that means reading or opening.
-func _interact_entity(target_id: String) -> void:
-	last_used_id = target_id
-	var effects: Variant = await Game.call_async("game:handle", ["player", target_id])
-	_apply_effects(effects)
-
-## Bind each effect kind to the system that renders it. Adding an effect no
-## longer means editing a match in this file — the owning system registers its
-## handler, and the bus routes payloads to it.
-## Execute a list of effect tuples returned by the rule engine. Scheme has
-## already updated its state; the registered handlers only render.
-func _apply_effects(effects: Variant) -> void:
-	Effects.dispatch(effects, _after_effects)
-
-## Kept as a stable callback for the container panel's ✕ button; the logic
-## lives in the effect system with the rest of the effect handlers.
-func _close_container() -> void:
-	if effects != null:
-		effects.close_container()
-
-## World/entity logic lives in WorldSystem; these are stable shell hooks.
-func _pick_key(node: Node2D) -> String:
-	return world_sys._pick_key(node)
-
-func _spawn_pickups() -> void:
-	world_sys._spawn_pickups()
-func _setup_world() -> void:
-	world_sys._setup_world()
-func _build_blocked() -> void:
-	world_sys._build_blocked()
-func _setup_anchors() -> void:
-	world_sys._setup_anchors()
-func _setup_portals() -> void:
-	world_sys._setup_portals()
-func _setup_astar() -> void:
-	world_sys._setup_astar()
-func _check_anchors() -> void:
-	world_sys._check_anchors()
-func _npc_by_id(id: String) -> Node2D:
-	return world_sys._npc_by_id(id)
-
-func _register_scene_entities() -> void:
-	world_sys._register_scene_entities()
-func _nearest_of_types(pos: Vector2, max_dist: float, types: Array) -> Array:
-	return world_sys._nearest_of_types(pos, max_dist, types)
-
-func _fact_true(key: String) -> bool:
-	return world_sys._fact_true(key)
-
-func _facing_vector() -> Vector2:
-	return world_sys._facing_vector()
-
-func _e_target() -> Dictionary:
-	return world_sys._e_target()
-
-func _nearest_interactable(pos: Vector2, max_dist: float) -> String:
-	return world_sys._nearest_interactable(pos, max_dist)
-
-func _nearest_creature(pos: Vector2, radius: float) -> Node2D:
-	return world_sys._nearest_creature(pos, radius)
-
-func _creature_entity_id(node: Node2D) -> String:
-	return world_sys._creature_entity_id(node)
-
-func is_walkable(world_pos: Vector2) -> bool:
-	return world_sys.is_walkable(world_pos)
-
-func _foot_cell(pos: Vector2) -> Vector2i:
-	return world_sys._foot_cell(pos)
-
-## Godot input callbacks only forward to the router; key mappings live there.
-func _input(event: InputEvent) -> void:
-	input_router.handle_input(event)
-
-func _unhandled_input(event: InputEvent) -> void:
-	input_router.handle_unhandled(event)
-
-func verb_hint() -> String:
-	return input_router.verb_hint()
-
-func panel_named(name: String) -> Variant:
-	return input_router.panel_named(name)
-
-func open_panel(which: String) -> void:
-	input_router.open_panel(which)
-
-## Stable hooks for panels / GM / acceptance; logic lives in the systems.
-func quick_save() -> bool:
-	return await saver.quick_save()
-
-func quick_load() -> bool:
-	return await saver.quick_load()
-
-func _continue_game() -> void:
-	await saver.continue_game()
-
-## Stable hooks for the acceptance runner / GM module; logic lives in nav.
-func walk_player_to(goal: Vector2, timeout := 10.0) -> bool:
-	return await nav.walk_player_to(goal, timeout)
-
-func approach_point(target: Vector2, radius := 48.0) -> Variant:
-	return nav.approach_point(target, radius)
-
-## Shared post-effect refresh: held-tool hints and bag rows live in Scheme.
-func _after_effects() -> void:
-	Game.send("game:bag")
-
-func _log_line(text: String) -> void:
-	if text == "":
-		return
-	# Messages live in the log panel now; the HUD no longer flashes them for
-	# five seconds and discards them.
-	_log_history.append(text)
-	while _log_history.size() > 20:
-		_log_history.pop_front()
-	if hud_bar != null:
-		hud_bar.push_message(text)
-	Game.snapshot_changed.emit()
-
-## Current "map:anchor" for an NPC straight from the people snapshot, or "".
 func _sched_at(id: String) -> String:
 	for row in Game.snapshot.get("people", []):
 		if row is Array and row.size() >= 2 and str(row[0]) == id:
@@ -545,9 +311,6 @@ func anchor_position(name: String) -> Variant:
 
 func current_map_id() -> String:
 	return _current_map_id
-
-func map_transitioning() -> bool:
-	return _portal_traveling
 
 func entity_node(id: String) -> Node2D:
 	var ref: Variant = _entities.get(id, null)
@@ -585,347 +348,145 @@ func npc_visual_rows() -> Array:
 ## A cell centre from which the player can reach `target` (an entity's origin):
 ## the target cell when walkable, otherwise the nearest walkable cell within
 ## `radius`. Returns null when nothing in reach is walkable.
-## -------------------------------------------------------------- map travel --
-## Portals are walkable spots; stepping onto one asks Scheme where it leads and
-## swaps the whole map instance. The old map's villagers are simply unloaded
-## (dormant); on the new map each villager is placed at its schedule anchor.
-
-func _enter_portal(portal_id: String) -> void:
-	Modals.close_all()
-	var result: Variant = await Game.call_async("game:enter-portal", [portal_id])
-	if not (result is Array and result.size() >= 2):
-		push_warning("[portal] bad reply for " + portal_id)
-		_portal_traveling = false
-		_portal_wait_release = true
-		return
-	var target_map := str(result[0])
-	var target_at := str(result[1])
-	await _switch_map(target_map, target_at)
-	# Do not bounce straight back while a direction is still held. Releasing the
-	# movement keys rearms portals; no timing-dependent cooldown is involved.
-	_portal_wait_release = true
-	_portal_traveling = false
-
-## Replace the live map instance with `map_id`'s scene and drop the player at
-## `at` ("map:anchor"). Rebuilds all per-map state (walkability, anchors,
-## portals, nav grid, camera) and re-seeds NPC positions from the schedule.
-func _switch_map(map_id: String, at: String) -> void:
-	_current_map_id = map_id
-	weather.refresh_ambience()  # rain is audible outside, muffled indoors
-	Modals.close_all()
-	var scene_path: String = _scene_path_cache.get(map_id, "")
-	if scene_path == "":
-		scene_path = str(await Game.call_async("game:map-scene", [map_id]))
-		if scene_path == "":
-			push_error("[map] no scene declared for " + map_id)
-			return
-		_scene_path_cache[map_id] = scene_path
-	if is_instance_valid(world):
-		# Group membership must end now, not at the frame's deferred free: the new
-		# map rebuilds collision/NPC state from scene-tree groups immediately.
-		remove_child(world)
-		world.queue_free()
-	var packed: PackedScene = load("res://" + scene_path)
-	if packed == null:
-		push_error("[map] cannot load scene " + scene_path)
-		return
-	var new_world: Node2D = packed.instantiate()
-	new_world.name = "World"
-	add_child(new_world)
-	world = new_world
-	ground = new_world.get_node_or_null("Ground")
-	player = new_world.get_node_or_null("Player")
-	_setup_world()
-	# Drop the player at the destination anchor (e.g. "smithy:door").
-	var anchor_name := at.get_slice(":", 1) if at.contains(":") else at
-	if player != null and _anchors.has(anchor_name):
-		player.position = _anchors[anchor_name]
-	_place_npcs_on_entry()
-	_check_anchors()
-	Game.send("game:people")
-	await _play_music_for_map(map_id)
-
-## Hot reload is a fresh boot, not travel: Scheme drops its run-time state, and
-## the live map is rebuilt from the authored .tscn so cut trees, emptied chests
-## and dropped logs all return to their starting look. Without the scene swap
-## the visuals stayed as stumps even though Scheme had been reset. The player
-## keeps the spot they were standing on (portal travel is the only thing that
-## moves them across a reload).
-func hot_reload() -> void:
-	if _reloading:
-		return
-	_reloading = true
-	var keep_pos: Vector2 = player.position if is_instance_valid(player) else Vector2.ZERO
-	var map_id := _current_map_id
-	Modals.close_all()
-	# Await the Scheme reset before re-registering: worker calls are queued in
-	# order, so the fresh scene rows land on top of the cleared registry.
-	await Game.reload_data()
-	Game.send("game:quests")
-	await _switch_map(map_id, "")
-	if is_instance_valid(player):
-		player.position = keep_pos
-	# The reload's hp reply lands while the registry is empty; read it again
-	# now that the fresh scene has registered a full-health player.
-	await Game.call_async("game:hp")
-	_refresh_hud()
-	_reloading = false
-
-func entity_scene_type(eid: String) -> String:
-	return str(_entity_types.get(eid, ""))
-
-func entity_visual_is_tree(eid: String) -> bool:
-	var ref: Variant = _entities.get(eid, null)
-	if not is_instance_valid(ref) or not (ref is Sprite2D):
-		return false
-	var sprite := ref as Sprite2D
-	# Authored trees vary in scale; the stump swap changes the region, pivot and
-	# tint, so those three are the reliable "is it still a tree" signal.
-	return sprite.region_rect == TREE_REGION and not sprite.centered \
-			and sprite.modulate == Color.WHITE
-
-## On entering a map, teleport every villager whose schedule is here onto their
-## anchor and seed their state so they stay put until the schedule changes.
-## Anyone scheduled elsewhere is hidden by _move_npcs.
-func _place_npcs_on_entry() -> void:
-	for row in Game.snapshot.get("people", []):
-		if not (row is Array and row.size() == 3) or row[1] == null:
-			continue
-		var id := str(row[0])
-		var at := str(row[1])
-		var row_map := at.get_slice(":", 0) if at.contains(":") else _current_map_id
-		if row_map != _current_map_id:
-			continue
-		var npc := _npc_by_id(id)
-		if npc == null:
-			continue
-		var anchor_name := at.get_slice(":", 1) if at.contains(":") else at
-		npc.visible = _anchors.has(anchor_name)
-		if _anchors.has(anchor_name):
-			npc.position = _anchors[anchor_name]
-		_npc_state[id] = {
-			"anchor": at,
-			"activity": str(row[2]),
-			"path": PackedVector2Array(),
-			"step": 0,
-		}
-
-func _setup_camera() -> void:
-	var cam: Camera2D = player.get_node_or_null("Camera2D")
-	if cam == null:
-		cam = Camera2D.new()
-		cam.name = "Camera2D"
-		player.add_child(cam)
-	var z := _fit_zoom()
-	cam.zoom = Vector2(z, z)
-	cam.limit_left = 0
-	cam.limit_top = 0
-	cam.limit_right = map_w * TILE
-	cam.limit_bottom = map_h * TILE
-	cam.position_smoothing_enabled = false
-
-## fitZoom: the view always shows at least 20 x 13 tiles.
-func _fit_zoom() -> float:
-	var vp := get_viewport().get_visible_rect().size
-	return clampf(floorf(minf(vp.y / (TILE * 13.0), vp.x / (TILE * 20.0))), 2.0, 4.0)
-
 ## Reads the bridge's cached snapshot only — the main thread never touches
 ## the Scheme VM.
+## Thin shell hooks: music/audio logic lives in AudioSystem.
+func _setup_audio() -> void:
+	audio_sys.setup_audio()
+
+func _play_sfx(key: String) -> void:
+	audio_sys.play_sfx(key)
+
+func _start_bgm() -> void:
+	await audio_sys.start_bgm()
+
+func _play_music_for_map(map_id: String) -> void:
+	await audio_sys.play_music_for_map(map_id)
+
+## Thin forwarding layer: all business logic lives in scripts/systems/.
+func _close_container() -> void:
+	runtime._close_container()
+
+func _continue_game() -> void:
+	await runtime._continue_game()
+
+func _log_line(text: String) -> void:
+	runtime._log_line(text)
+
+func _apply_effects(effects: Variant) -> void:
+	runtime._apply_effects(effects)
+
 func _refresh_hud() -> void:
-	# The old UI/HUD/HUDLabel scene node was removed: status now lives in
-	# scripts/hud_bar.gd, which listens to Game.snapshot_changed directly.
-	weather.refresh()
-	_check_game_over()
-	_check_quest_jingle()
+	runtime._refresh_hud()
 
-## A completion counter comes back with the quest log; play the success cue
-## only when it actually grows (reload resets it, which must not play a jingle).
-func _check_quest_jingle() -> void:
-	var n := int(Game.snapshot.get("quest_completions", 0))
-	if n > _last_quest_completions:
-		_play_sfx("success")
-	_last_quest_completions = n
+func _poll_effects() -> void:
+	await runtime._poll_effects()
 
-## Scheme owns the death decision (game:hp carries a down flag). The shell just
-## shows the screen once and freezes the world via the modal stack.
-func _check_game_over() -> void:
-	if game_over_ui == null:
-		return
-	if bool(Game.snapshot.get("game_over", false)):
-		if not game_over_ui.is_open and not _restarting:
-			game_over_ui.open()
-			_play_sfx("gameover")
-	elif game_over_ui.is_open and not _restarting:
-		game_over_ui.close()
+func _fire_use_action() -> void:
+	await runtime._fire_use_action()
 
-## Death restarts from the authored start, not from wherever the body fell:
-## clear all state on the worker, rebuild the village and stand at the river.
+func _interact_entity(target_id: String) -> void:
+	await runtime._interact_entity(target_id)
+
+func _try_pick(node: Node2D, type_id: String) -> void:
+	await runtime._try_pick(node, type_id)
+
+func _target_feedback(target_id: String, moved: bool) -> String:
+	return runtime._target_feedback(target_id, moved)
+
 func _restart_game() -> void:
-	if _restarting:
-		return
-	_restarting = true
-	_picked_scene_items.clear()
-	Game.send("game:story-start")
-	Modals.close_all()
-	if gm != null:
-		gm.reset_speed()
-	await Game.reload_data()
-	await _switch_map("village", "village:riverbank")
-	# The reload clears the entity registry before the new map re-registers the
-	# player, so an in-flight hp reply can still say "down". Read it again now
-	# that the player entity is back at full health before releasing the guard.
-	await Game.call_async("game:hp")
-	# Restart is a clean take: stop the old stream and let the map re-arm BGM.
-	var bgm: AudioStreamPlayer = get_node_or_null("BGM")
-	if bgm != null:
-		bgm.stop()
-	_current_music = ""
-	await _play_music_for_map(_current_map_id)
-	_refresh_hud()
-	_restarting = false
+	await runtime._restart_game()
 
-func _exit_tree() -> void:
-	recorder.close()
-	# Release the grid explicitly: it is the one RefCounted the scene owns.
-	_astar = null
+func _check_quest_jingle() -> void:
+	runtime._check_quest_jingle()
 
-## Footsteps follow distance actually walked, not a timer: standing still or a
-## modal panel is silent, scripted walks use the same signal, and a teleport
-## (portal / map switch) is ignored instead of firing a burst of steps.
-func _track_footsteps() -> void:
-	if player == null:
-		return
-	var moved := player.position.distance_to(_last_player_pos)
-	_last_player_pos = player.position
-	if not Game.booted or Modals.is_modal_open():
-		_step_distance = 0.0
-		return
-	if moved > 32.0:
-		# A portal / map switch moved the node: don't credit that as walking.
-		_step_distance = 0.0
-		return
-	if moved < 0.05:
-		# A render frame with no physics step between it and the last one still
-		# keeps the accumulated distance, otherwise headless replay (where
-		# process frames outnumber physics frames) never reaches a footfall.
-		return
-	_step_distance += moved
-	if _step_distance >= 18.0:
-		_step_distance = 0.0
-		Audio.play("footstep")
+func _check_game_over() -> void:
+	runtime._check_game_over()
 
-## The story engine uses named places, never pixels: report the nearest anchor
-## only when it changes. Same Marker2D names NPC schedules use.
-func _track_story_place() -> void:
-	if player == null or not Game.booted or _anchors.is_empty():
-		return
-	var best := ""
-	var best_d := 28.0
-	for name in _anchors.keys():
-		var d: float = player.position.distance_to(_anchors[name] as Vector2)
-		if d < best_d:
-			best_d = d
-			best = str(name)
-	if best != _last_story_place:
-		_last_story_place = best
-		Game.send("game:story-place", [best])
+func _enter_portal(portal_id: String) -> void:
+	await map_sys.enter_portal(portal_id)
+
+func _setup_camera() -> void:
+	map_sys.setup_camera()
+
+func _place_npcs_on_entry() -> void:
+	map_sys.place_npcs_on_entry()
+
+func _switch_map(map_id: String, at: String) -> void:
+	await map_sys.switch_map(map_id, at)
+
+func hot_reload() -> void:
+	await map_sys.hot_reload()
+
+func map_transitioning() -> bool:
+	return map_sys.transitioning()
+
+func entity_visual_is_tree(eid: String) -> bool:
+	return map_sys.entity_visual_is_tree(eid)
+
+func entity_scene_type(eid: String) -> String:
+	return map_sys.entity_scene_type(eid)
+
+func _nearest_creature(pos: Vector2, radius: float) -> Node2D:
+	return world_sys._nearest_creature(pos, radius)
+
+func _nearest_of_types(pos: Vector2, max_dist: float, types: Array) -> Array:
+	return world_sys._nearest_of_types(pos, max_dist, types)
+
+func _nearest_interactable(pos: Vector2, max_dist: float) -> String:
+	return world_sys._nearest_interactable(pos, max_dist)
+
+func _e_target() -> Dictionary:
+	return world_sys._e_target()
+
+func _creature_entity_id(node: Node2D) -> String:
+	return world_sys._creature_entity_id(node)
+
+func is_walkable(world_pos: Vector2) -> bool:
+	return world_sys.is_walkable(world_pos)
+
+func _foot_cell(pos: Vector2) -> Vector2i:
+	return world_sys._foot_cell(pos)
+
+func _setup_world() -> void:
+	world_sys._setup_world()
+
+func _check_anchors() -> void:
+	world_sys._check_anchors()
+
+func _npc_by_id(id: String) -> Node2D:
+	return world_sys._npc_by_id(id)
+
+func walk_player_to(goal: Vector2, timeout := 10.0) -> bool:
+	return await nav.walk_player_to(goal, timeout)
+
+func approach_point(target: Vector2, radius := 48.0) -> Variant:
+	return nav.approach_point(target, radius)
+
+func quick_save() -> bool:
+	return await saver.quick_save()
+
+func quick_load() -> bool:
+	return await saver.quick_load()
+
+func open_panel(which: String) -> void:
+	input_router.open_panel(which)
+
+func panel_named(name: String) -> Variant:
+	return input_router.panel_named(name)
 
 func _process(delta: float) -> void:
-	recorder.capture_frame(get_viewport())
-	var rate: float = gm.speed() if gm != null else 1.0
-	if Game.booted and Game.vm_error == "" and rate > 0.0:
-		_tick_accumulator += delta
-		var tick_step := TICK_SECONDS / rate
-		while _tick_accumulator >= tick_step:
-			_tick_accumulator -= tick_step
-			Game.send("game:tick")
-			# The quest log + xp share the tick cadence, so pickups, deliveries
-			# and rewards appear in the J panel and HUD within 0.1s.
-			Game.send("game:quests")
-		_people_accumulator += delta
-		while _people_accumulator >= PEOPLE_SECONDS:
-			_people_accumulator -= PEOPLE_SECONDS
-			Game.send("game:people")
-	# Timed rule effects (a stump growing back) are pulled once per real second,
-	# even while the clock is paused: a GM time jump queues them immediately.
-	if Game.booted and Game.vm_error == "":
-		_effects_accumulator += delta
-		while _effects_accumulator >= PEOPLE_SECONDS:
-			_effects_accumulator -= PEOPLE_SECONDS
-			_poll_effects()
-	nav._apply_people(Game.snapshot.get("people", []))
-	nav._move_npcs(delta)
-	_track_footsteps()
-	_track_story_place()
-	# The talk panel is authored at layer 10, below this code-built HUD. Hide
-	# the HUD while talking so the status cards never sit on top of the dialog.
-	if hud_bar != null:
-		hud_bar.visible = not dialog_ui.is_open
-	_update_verb_hint()
-	if player != null and not _portal_traveling and not player.scripted:
-		if _portal_wait_release:
-			if not _movement_held():
-				_portal_wait_release = false
-		else:
-			var player_cell := Vector2i(floori(player.position.x / TILE), floori(player.position.y / TILE))
-			for pid in _portals.keys():
-				var portal_cell := Vector2i(floori(_portals[pid].x / TILE), floori(_portals[pid].y / TILE))
-				if player_cell == portal_cell:
-					_portal_traveling = true
-					_enter_portal(pid)
-					break
-	# Magnet pickup: a dropped thing within reach flies into the bag while a
-	# slot takes it. Two tiles, the reach the reference's magnet has.
-	if player != null:
-		for group in PICKUP_TYPES.keys():
-			for node in get_tree().get_nodes_in_group(group):
-				if not is_instance_valid(node):
-					continue
-				if player.position.distance_to(node.position) < PICKUP_REACH:
-					_try_pick(node, PICKUP_TYPES[group])
+	runtime.tick(delta)
 
-## Hand one dropped thing to Scheme; free the node only when the bag took it.
-## A full bag leaves the thing lying on the ground and retries a moment later,
-## so standing on it does not flood the logic thread with take requests.
-func _try_pick(node: Node2D, type_id: String) -> void:
-	if node.has_meta("pick_in_flight"):
-		return
-	if Time.get_ticks_msec() < int(node.get_meta("pick_ready_at", 0)):
-		return
-	node.set_meta("pick_in_flight", true)
-	var ok: Variant = await Game.call_async("game:take", [type_id])
-	if not is_instance_valid(node):
-		return
-	if bool(ok):
-		_picked_scene_items[_pick_key(node)] = true
-		Audio.play("pickup")
-		# A herb now has a real sprite, so make the moment it vanishes readable
-		# too: the HUD hint says what was picked up instead of silently +1.
-		if node.is_in_group("herb"):
-			_log_line("采到一株草药（已放进背包）")
-		# queue_free waits for the end of the frame, so the in-flight mark stays
-		# on: the pickup loop must not take the same node twice.
-		node.queue_free()
-		Game.send("game:bag")
-		return
-	node.remove_meta("pick_in_flight")
-	node.set_meta("pick_ready_at", Time.get_ticks_msec() + PICKUP_RETRY_MS)
+func _input(event: InputEvent) -> void:
+	input_router.handle_input(event)
 
-## Pull effects queued by Scheme's tick hook (a stump growing back). Runs at
-## the same cadence as the people refresh, not every frame.
-func _poll_effects() -> void:
-	if _effects_polling or not Game.booted:
-		return
-	_effects_polling = true
-	var effects: Variant = await Game.call_async("game:drain-effects")
-	_effects_polling = false
-	_apply_effects(effects)
+func _unhandled_input(event: InputEvent) -> void:
+	input_router.handle_unhandled(event)
 
-func _movement_held() -> bool:
-	return Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right") \
-		or Input.is_action_pressed("move_up") or Input.is_action_pressed("move_down")
+func _exit_tree() -> void:
+	runtime.close()
 
-## Called by player.gd: blocked tile grid + NPCs as round obstacles.
 func _load_cjk_font() -> Font:
 	# Bundled pixel CJK font: Fusion Pixel 12px proportional zh-Hans (SIL OFL,
 	# see assets/fonts/OFL.txt). Distributed with the game, no system dependency.
