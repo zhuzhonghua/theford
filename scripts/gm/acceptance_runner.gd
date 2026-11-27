@@ -141,10 +141,10 @@ func _execute(step: Variant, id: int) -> String:
 		# Human-paced runs let villagers walk to their schedule anchors during
 		# the step pauses; a fast replay has no such time, so place them there
 		# directly (the same helper a map switch uses).
-		main._place_npcs_on_entry()
+		main.map_sys.place_npcs_on_entry()
 		# Drain queued beat effects now instead of letting the shell's 1s poll
 		# pop a cutscene in the middle of a scripted walk.
-		await main._poll_effects()
+		await main.runtime._poll_effects()
 		if main.story_ui != null and main.story_ui.is_open:
 			main.story_ui.close()
 		await get_tree().process_frame
@@ -200,11 +200,11 @@ func _approach(eid: String) -> bool:
 		return false
 	if main.player.position.distance_to(node.position) <= 20.0:
 		return true
-	var point: Variant = main.approach_point(node.position, 48.0)
+	var point: Variant = main.nav.approach_point(node.position, 48.0)
 	if point == null:
 		return false
 	_current.text = "走向 %s 旁边" % eid
-	return await main.walk_player_to(point, 10.0)
+	return await main.nav.walk_player_to(point, 10.0)
 
 ## Quest log rows straight from Scheme; a fresh view avoids relying on the
 ## snapshot's tick cadence during a paused-clock acceptance run.
@@ -215,7 +215,7 @@ func _quest_rows() -> Array:
 	return []
 
 func _assert_near(node: Node2D, anchor: String, label: String) -> String:
-	var point: Variant = main.anchor_position(anchor)
+	var point: Variant = main._anchors.get(anchor)
 	if point == null:
 		return "当前地图没有 anchor：" + anchor
 	if node == null:

@@ -19,8 +19,8 @@ func refresh() -> void:
 func _on_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_LEFT:
-		if main != null and main.has_method("open_panel"):
-			main.open_panel("map")
+		if main != null and main.input_router != null:
+			main.input_router.open_panel("map")
 
 func _draw() -> void:
 	if _cache.is_empty():

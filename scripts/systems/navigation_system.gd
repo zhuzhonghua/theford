@@ -130,7 +130,7 @@ func _apply_people(rows: Array) -> void:
 			# Scheduled on another map: leave its state alone; _move_npcs hides
 			# the node from the live snapshot, and re-entry repath it fresh.
 			continue
-		var npc: Node2D = main._npc_by_id(id)
+		var npc: Node2D = main.world_sys._npc_by_id(id)
 		if npc == null:
 			continue
 		var state: Dictionary = main._npc_state.get(id, {})
@@ -159,7 +159,7 @@ func _move_npcs(delta: float) -> void:
 			continue
 		var activity := str(state.get("activity", "idle"))
 		var talking: bool = main.dialog_ui.is_open and main.dialog_ui.current_npc_id() == npc.npc_id
-		var threat: Node2D = main._nearest_creature(npc.position, FLEE_RADIUS)
+		var threat: Node2D = main.world_sys._nearest_creature(npc.position, FLEE_RADIUS)
 		var fleeing: bool = threat != null and not talking
 		var path: PackedVector2Array
 		var step: int
@@ -204,7 +204,7 @@ func _move_npcs(delta: float) -> void:
 			# Only vanish once actually home. A sleep anchor that is unknown or
 			# unreachable yields an empty path, and hiding immediately would make
 			# villagers pop out of existence wherever they happen to stand.
-			var home: Variant = main.anchor_position(str(state.get("anchor", "")).get_slice(":", 1))
+			var home: Variant = main._anchors.get(str(state.get("anchor", "")).get_slice(":", 1))
 			hide = home != null and npc.position.distance_to(home) < 12.0
 		npc.visible = not hide
 

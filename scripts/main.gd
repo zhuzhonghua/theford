@@ -214,12 +214,12 @@ func _ready() -> void:
 	add_child(audio_sys)
 	audio_sys.setup(self)
 	_setup_gm(font)
-	_setup_audio()
-	_setup_world()
+	audio_sys.setup_audio()
+	world_sys._setup_world()
 	weather = WeatherSystem.new()
 	add_child(weather)
 	weather.setup(self)
-	Game.snapshot_changed.connect(_refresh_hud)
+	Game.snapshot_changed.connect(runtime._refresh_hud)
 	if Game.booted:
 		_on_bridge_ready(Game.use_llm)
 	else:
@@ -259,14 +259,14 @@ func _block_with_model_error(message: String) -> void:
 		hud_bar.visible = false
 
 func _after_bridge_ready() -> void:
-	_refresh_hud()
-	_start_bgm()
+	runtime._refresh_hud()
+	audio_sys.start_bgm()
 	Game.send("game:people")
 	Game.send("game:bag")
 	Game.send("game:hp")
 	Game.send("game:quests")
 	Game.send("game:story-status")
-	_check_anchors()
+	world_sys._check_anchors()
 	if OS.get_environment("THEFORD_ACCEPTANCE") != "":
 		# Headless playback needs the world unobstructed; the menu is mouse-only.
 		Game.send("game:story-start")
@@ -298,16 +298,7 @@ func _sched_at(id: String) -> String:
 ## ---- read-only interface for the optional GM module --------------------------
 ## The game shell never calls these; they keep the debug tool out of core logic.
 func npc_node(id: String) -> Node2D:
-	return _npc_by_id(id)
-
-func npc_progress(id: String) -> Dictionary:
-	return _npc_state.get(id, {})
-
-func anchor_names() -> Array:
-	return _anchors.keys()
-
-func anchor_position(name: String) -> Variant:
-	return _anchors.get(name, null)
+	return world_sys._npc_by_id(id)
 
 func current_map_id() -> String:
 	return _current_map_id
@@ -316,16 +307,7 @@ func entity_node(id: String) -> Node2D:
 	var ref: Variant = _entities.get(id, null)
 	return ref if ref is Node2D else null
 
-func portal_position(id: String) -> Variant:
-	return _portals.get(id, null)
-
 ## Read-only views for the product UI panels (no state is duplicated there).
-func log_history() -> Array:
-	return _log_history.duplicate()
-
-func portal_positions() -> Dictionary:
-	return _portals.duplicate()
-
 func minimap_data() -> Dictionary:
 	var anchors: Array = []
 	for name in _anchors.keys():
@@ -345,136 +327,36 @@ func npc_visual_rows() -> Array:
 			rows.append({"id": str(npc.get("npc_id")), "pos": npc.position})
 	return rows
 
-## A cell centre from which the player can reach `target` (an entity's origin):
-## the target cell when walkable, otherwise the nearest walkable cell within
-## `radius`. Returns null when nothing in reach is walkable.
-## Reads the bridge's cached snapshot only — the main thread never touches
-## the Scheme VM.
-## Thin shell hooks: music/audio logic lives in AudioSystem.
-func _setup_audio() -> void:
-	audio_sys.setup_audio()
+## Read-only views of main-owned state (GM / UI panels). These are not forwards.
+func npc_progress(id: String) -> Dictionary:
+	return _npc_state.get(id, {})
 
-func _play_sfx(key: String) -> void:
-	audio_sys.play_sfx(key)
+func anchor_names() -> Array:
+	return _anchors.keys()
 
-func _start_bgm() -> void:
-	await audio_sys.start_bgm()
+func anchor_position(name: String) -> Variant:
+	return _anchors.get(name, null)
 
-func _play_music_for_map(map_id: String) -> void:
-	await audio_sys.play_music_for_map(map_id)
+func portal_position(id: String) -> Variant:
+	return _portals.get(id, null)
 
-## Thin forwarding layer: all business logic lives in scripts/systems/.
+func log_history() -> Array:
+	return _log_history.duplicate()
+
+func portal_positions() -> Dictionary:
+	return _portals.duplicate()
+
+## UI callable bindings — panels receive these before systems are created.
 func _close_container() -> void:
 	runtime._close_container()
-
-func _continue_game() -> void:
-	await runtime._continue_game()
-
-func _log_line(text: String) -> void:
-	runtime._log_line(text)
-
-func _apply_effects(effects: Variant) -> void:
-	runtime._apply_effects(effects)
-
-func _refresh_hud() -> void:
-	runtime._refresh_hud()
-
-func _poll_effects() -> void:
-	await runtime._poll_effects()
-
-func _fire_use_action() -> void:
-	await runtime._fire_use_action()
-
-func _interact_entity(target_id: String) -> void:
-	await runtime._interact_entity(target_id)
-
-func _try_pick(node: Node2D, type_id: String) -> void:
-	await runtime._try_pick(node, type_id)
-
-func _target_feedback(target_id: String, moved: bool) -> String:
-	return runtime._target_feedback(target_id, moved)
 
 func _restart_game() -> void:
 	await runtime._restart_game()
 
-func _check_quest_jingle() -> void:
-	runtime._check_quest_jingle()
+func _continue_game() -> void:
+	await saver.continue_game()
 
-func _check_game_over() -> void:
-	runtime._check_game_over()
-
-func _enter_portal(portal_id: String) -> void:
-	await map_sys.enter_portal(portal_id)
-
-func _setup_camera() -> void:
-	map_sys.setup_camera()
-
-func _place_npcs_on_entry() -> void:
-	map_sys.place_npcs_on_entry()
-
-func _switch_map(map_id: String, at: String) -> void:
-	await map_sys.switch_map(map_id, at)
-
-func hot_reload() -> void:
-	await map_sys.hot_reload()
-
-func map_transitioning() -> bool:
-	return map_sys.transitioning()
-
-func entity_visual_is_tree(eid: String) -> bool:
-	return map_sys.entity_visual_is_tree(eid)
-
-func entity_scene_type(eid: String) -> String:
-	return map_sys.entity_scene_type(eid)
-
-func _nearest_creature(pos: Vector2, radius: float) -> Node2D:
-	return world_sys._nearest_creature(pos, radius)
-
-func _nearest_of_types(pos: Vector2, max_dist: float, types: Array) -> Array:
-	return world_sys._nearest_of_types(pos, max_dist, types)
-
-func _nearest_interactable(pos: Vector2, max_dist: float) -> String:
-	return world_sys._nearest_interactable(pos, max_dist)
-
-func _e_target() -> Dictionary:
-	return world_sys._e_target()
-
-func _creature_entity_id(node: Node2D) -> String:
-	return world_sys._creature_entity_id(node)
-
-func is_walkable(world_pos: Vector2) -> bool:
-	return world_sys.is_walkable(world_pos)
-
-func _foot_cell(pos: Vector2) -> Vector2i:
-	return world_sys._foot_cell(pos)
-
-func _setup_world() -> void:
-	world_sys._setup_world()
-
-func _check_anchors() -> void:
-	world_sys._check_anchors()
-
-func _npc_by_id(id: String) -> Node2D:
-	return world_sys._npc_by_id(id)
-
-func walk_player_to(goal: Vector2, timeout := 10.0) -> bool:
-	return await nav.walk_player_to(goal, timeout)
-
-func approach_point(target: Vector2, radius := 48.0) -> Variant:
-	return nav.approach_point(target, radius)
-
-func quick_save() -> bool:
-	return await saver.quick_save()
-
-func quick_load() -> bool:
-	return await saver.quick_load()
-
-func open_panel(which: String) -> void:
-	input_router.open_panel(which)
-
-func panel_named(name: String) -> Variant:
-	return input_router.panel_named(name)
-
+## Godot callbacks only forward; key mappings and frame logic live in systems.
 func _process(delta: float) -> void:
 	runtime.tick(delta)
 
@@ -487,6 +369,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _exit_tree() -> void:
 	runtime.close()
 
+## A cell centre from which the player can reach `target` (an entity's origin):
+## the target cell when walkable, otherwise the nearest walkable cell within
+## `radius`. Returns null when nothing in reach is walkable.
+## Reads the bridge's cached snapshot only — the main thread never touches
+## the Scheme VM.
+## Thin shell hooks: music/audio logic lives in AudioSystem.
+## Thin forwarding layer: all business logic lives in scripts/systems/.
 func _load_cjk_font() -> Font:
 	# Bundled pixel CJK font: Fusion Pixel 12px proportional zh-Hans (SIL OFL,
 	# see assets/fonts/OFL.txt). Distributed with the game, no system dependency.

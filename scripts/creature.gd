@@ -91,7 +91,7 @@ func _wander_point() -> Vector2:
 		var cell := Vector2i(floori(home.x / 16.0), floori(home.y / 16.0))
 		cell += Vector2i(randi_range(-2, 2), randi_range(-2, 2))
 		var p := Vector2(cell.x * 16.0 + 8.0, cell.y * 16.0 + 8.0)
-		if p.distance_to(home) <= leash and main.is_walkable(p):
+		if p.distance_to(home) <= leash and main.world_sys.is_walkable(p):
 			return p
 	return home
 
@@ -114,7 +114,7 @@ func _try_axis(disp: Vector2) -> bool:
 	if disp == Vector2.ZERO:
 		return false
 	var next := position + disp
-	if main.is_walkable(next):
+	if main.world_sys.is_walkable(next):
 		position = next
 		return true
 	return false
@@ -127,7 +127,7 @@ func _try_bite() -> void:
 	var effects: Variant = await Game.call_async(
 			"game:creature-bite", [creature_id, "player"])
 	_biting = false
-	main._apply_effects(effects)
+	main.runtime._apply_effects(effects)
 	# Hurt / death live in Scheme; pull the fresh health into the snapshot.
 	Game.send("game:hp")
 

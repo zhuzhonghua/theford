@@ -44,8 +44,8 @@ func open_panel(which: String) -> void:
 		"main.mech":
 			if main.mech != null:
 				main.mech.toggle_visible()
-		"save": main.quick_save()
-		"load": main.quick_load()
+		"save": main.saver.quick_save()
+		"load": main.saver.quick_load()
 		"main.gm":
 			if main.gm != null:
 				if main.gm.is_open:
@@ -89,31 +89,31 @@ func handle_unhandled(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_F5:
 			# Fire-and-forget: the file lands on the worker's next batch.
-			main.quick_save()
+			main.saver.quick_save()
 			main.get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_F9:
-			main.quick_load()
+			main.saver.quick_load()
 			main.get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_F and not Modals.is_modal_open():
-			main._fire_use_action()
+			main.runtime._fire_use_action()
 			main.get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("interact") and not Modals.is_modal_open():
 		# One target wins: the closest villager / sign / clue in front of the
 		# main.player. No more "I meant to talk to Lao Wang but got the sign".
-		var pick: Dictionary = main._e_target()
+		var pick: Dictionary = main.world_sys._e_target()
 		var target_id := str(pick.get("id", "")) if pick.has("id") else ""
 		if pick.get("kind", "") == "entity" and target_id != "":
-			main._interact_entity(target_id)
+			main.runtime._interact_entity(target_id)
 			# Quests may track a world target by its entity id. Wait for the
 			# verdict and say so out loud — otherwise "按了 E 只出个提示"
 			# makes a quest step feel broken even when it advanced.
 			var moved: Variant = await Game.call_async("game:quest-target", [target_id])
-			var feedback: String = main._target_feedback(target_id, bool(moved))
+			var feedback: String = main.runtime._target_feedback(target_id, bool(moved))
 			if feedback != "":
-				main._log_line(feedback)
+				main.runtime._log_line(feedback)
 		elif pick.get("kind", "") == "npc":
 			var npc: Node2D = pick.get("node") as Node2D
 			if npc != null:

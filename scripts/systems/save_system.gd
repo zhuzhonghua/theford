@@ -16,7 +16,7 @@ func setup(main_node: Node) -> void:
 func _save_host() -> Array:
 	var npcs := []
 	for id in main._npc_state.keys():
-		var npc: Node2D = main._npc_by_id(str(id))
+		var npc: Node2D = main.world_sys._npc_by_id(str(id))
 		if npc == null or not is_instance_valid(npc):
 			continue
 		var st: Dictionary = main._npc_state[id]
@@ -32,10 +32,10 @@ func quick_save() -> bool:
 	var path := ProjectSettings.globalize_path(SAVE_PATH)
 	var ok: Variant = await Game.save_state(path, _save_host())
 	if ok == null:
-		main._log_line("存档失败：Scheme 写入出错")
+		main.runtime._log_line("存档失败：Scheme 写入出错")
 		main._saving = false
 		return false
-	main._log_line("已存档：" + SAVE_PATH)
+	main.runtime._log_line("已存档：" + SAVE_PATH)
 	main._saving = false
 	return true
 
@@ -46,7 +46,7 @@ func _restore_npc_positions(rows: Variant) -> void:
 		if not (row is Array) or row.size() < 6:
 			continue
 		var id := str(row[0])
-		var npc: Node2D = main._npc_by_id(id)
+		var npc: Node2D = main.world_sys._npc_by_id(id)
 		if npc == null or not is_instance_valid(npc):
 			continue
 		npc.position = Vector2(float(row[1]), float(row[2]))
@@ -62,12 +62,12 @@ func quick_load() -> bool:
 	if main._loading or main._saving or not Game.booted:
 		return false
 	if not FileAccess.file_exists(SAVE_PATH):
-		main._log_line("读档失败：没有存档")
+		main.runtime._log_line("读档失败：没有存档")
 		return false
 	var path := ProjectSettings.globalize_path(SAVE_PATH)
 	var host: Variant = await Game.peek_save(path)
 	if not (host is Array) or (host as Array).size() < 3:
-		main._log_line("读档失败：存档损坏或版本不兼容")
+		main.runtime._log_line("读档失败：存档损坏或版本不兼容")
 		return false
 	main._loading = true
 	Modals.close_all()
@@ -78,19 +78,19 @@ func quick_load() -> bool:
 	# back. Saved body positions go on top of the freshly instantiated scene.
 	var host_rows: Array = host
 	var map_id := str(host_rows[0])
-	await main._switch_map(map_id, "")
+	await main.map_sys.switch_map(map_id, "")
 	var pp: Variant = host_rows[1]
 	if pp is Array and (pp as Array).size() >= 2 and is_instance_valid(main.player):
 		main.player.position = Vector2(float(pp[0]), float(pp[1]))
 	_restore_npc_positions(host_rows[2])
 	var result: Variant = await Game.load_state(path)
 	if not (result is Array) or result.is_empty() or not bool(result[0]):
-		main._log_line("读档失败：存档内容不兼容")
+		main.runtime._log_line("读档失败：存档内容不兼容")
 		main._loading = false
 		return false
 	await Game.call_async("game:hp")
-	main._refresh_hud()
-	main._log_line("已读档：第 %d 天 %02d:%02d" % [
+	main.runtime._refresh_hud()
+	main.runtime._log_line("已读档：第 %d 天 %02d:%02d" % [
 		int(Game.snapshot.get("day", 1)), int(Game.snapshot.get("hour", 0)),
 		int(Game.snapshot.get("minute", 0))])
 	main._loading = false

@@ -269,7 +269,7 @@ func _people() -> String:
 		if not ov.is_empty():
 			at = str(ov.get("anchor", at))
 		var npc: Node2D = main.npc_node(id)
-		var state: Dictionary = main.npc_progress(id)
+		var state: Dictionary = main._npc_state.get(id)
 		var path: PackedVector2Array = state.get("path", PackedVector2Array())
 		var pos: Vector2 = npc.position if npc != null else Vector2.ZERO
 		var gm_tag := " [GM]" if overrides.has(id) else ""
@@ -304,7 +304,7 @@ func _npc(args: PackedStringArray) -> String:
 	var at := args[1]
 	if not at.contains(":"):
 		at = "village:" + at
-	if main.anchor_position(str(at.get_slice(":", 1))) == null:
+	if main._anchors.get(str(at.get_slice(":", 1))) == null:
 		return "未知锚点：%s" % args[1]
 	var activity := args[2] if args.size() >= 3 else "idle"
 	overrides[id] = {"anchor": at, "activity": activity}
@@ -314,7 +314,7 @@ func _teleport(args: PackedStringArray, anchor_only: bool) -> String:
 	if args.is_empty():
 		return "用法：%s <npc-id|anchor>" % ("goto" if anchor_only else "tp")
 	var target := args[0]
-	var anchor: Variant = main.anchor_position(target)
+	var anchor: Variant = main._anchors.get(target)
 	if anchor != null:
 		main.player.position = anchor
 		return "传送到锚点 %s" % target
@@ -326,11 +326,11 @@ func _teleport(args: PackedStringArray, anchor_only: bool) -> String:
 	return "找不到%s：%s" % ["锚点" if anchor_only else " NPC 或锚点", target]
 
 func _anchors() -> String:
-	var names: Array = main.anchor_names()
+	var names: Array = main._anchors.keys()
 	names.sort()
 	var lines: PackedStringArray = []
 	for n in names:
-		var p: Vector2 = main.anchor_position(n)
+		var p: Vector2 = main._anchors.get(n)
 		lines.append("%s (%d,%d)" % [n, int(p.x), int(p.y)])
 	return "\n".join(lines)
 
@@ -349,15 +349,15 @@ func _talk(args: PackedStringArray) -> String:
 func _reload() -> String:
 	overrides.clear()
 	tick_rate = 1.0
-	await main.hot_reload()
+	await main.map_sys.hot_reload()
 	return "已热重载：时钟、任务、背包与当前场景都回到开局"
 
 func _save_game() -> String:
-	var ok: bool = await main.quick_save()
+	var ok: bool = await main.saver.quick_save()
 	return "已存档到 user://save1.scm" if ok else "存档失败"
 
 func _load_game() -> String:
-	var ok: bool = await main.quick_load()
+	var ok: bool = await main.saver.quick_load()
 	overrides.clear()
 	return "已读档" if ok else "读档失败（没有存档或格式不兼容）"
 
@@ -555,7 +555,7 @@ func _story(args: PackedStringArray) -> String:
 				return "用法：story beat <arrive|winch-ready|...>"
 			var fired: Variant = await Game.call_async("game:debug-story-beat", [args[1]])
 			Game.send("game:story-status")
-			main._poll_effects()
+			main.runtime._poll_effects()
 			return ("已触发 beat：" + args[1]) if bool(fired) else ("beat 不存在或已播过：" + args[1])
 		"place":
 			if args.size() < 2:
@@ -587,7 +587,7 @@ func _hurt(args: PackedStringArray) -> String:
 		return "用法：hurt <点数>"
 	var n := maxi(1, int(args[0]))
 	var effects: Variant = await Game.call_async("game:debug-hurt", [n])
-	main._apply_effects(effects)
+	main.runtime._apply_effects(effects)
 	Game.send("game:hp")
 	return "受到 %d 点伤害" % n
 
@@ -599,7 +599,7 @@ func _heal() -> String:
 	return "生命恢复至 %d/%d" % [max_hp, max_hp]
 
 func _restart() -> String:
-	await main._restart_game()
+	await main.runtime._restart_game()
 	return "已从渡口重新开始"
 
 ## Move a slime next to a named villager (and re-home it there). A deterministic

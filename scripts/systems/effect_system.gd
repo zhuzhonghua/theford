@@ -65,9 +65,9 @@ func _effect_hit(args: Array) -> void:
 	Audio.play("chop" if main._entity_types.get(id, "") == "fixture/tree" else "hit")
 	if args.size() >= 3:
 		if id == "player":
-			main._log_line("你受到 %d 点伤害，剩余 %d" % [int(args[1]), int(args[2])])
+			main.runtime._log_line("你受到 %d 点伤害，剩余 %d" % [int(args[1]), int(args[2])])
 		else:
-			main._log_line("命中 %s：-%d（剩余 %d）" % [id, int(args[1]), int(args[2])])
+			main.runtime._log_line("命中 %s：-%d（剩余 %d）" % [id, int(args[1]), int(args[2])])
 	# Player health lives in Scheme; pull it into the snapshot after any blow.
 	if id == "player":
 		Game.send("game:hp")
@@ -86,7 +86,7 @@ func _effect_vfx(args: Array) -> void:
 
 func _effect_log(args: Array) -> void:
 	if not args.is_empty():
-		main._log_line(str(args[0]))
+		main.runtime._log_line(str(args[0]))
 
 func _effect_container(args: Array) -> void:
 	if args.size() >= 2:
@@ -121,7 +121,7 @@ func _effect_scene(args: Array) -> void:
 				lines.append([str(row[0]), str(row[1])])
 	if lines.is_empty():
 		return
-	main._log_line(title if not title.is_empty() else str(lines[0][1]))
+	main.runtime._log_line(title if not title.is_empty() else str(lines[0][1]))
 	# A beat writes facts before its scene is dispatched; refresh the mirror so
 	# state-aware verb hints / quest text catch up immediately.
 	Game.send("game:story-status")
@@ -180,7 +180,7 @@ func _transform_entity(eid: String, new_type: String) -> void:
 	if not is_instance_valid(ref) or not (ref is Node2D):
 		return
 	var node: Node2D = ref
-	var cell: Vector2i = main._foot_cell(node.position)
+	var cell: Vector2i = main.world_sys._foot_cell(node.position)
 	match new_type:
 		"fixture/stump":
 			# A squat, dark trunk base instead of the dropped-log art: the log
@@ -265,7 +265,7 @@ func _spawn_entity(type_str: String, at_id: String) -> void:
 		return
 	var scene := _spawn_scene_for_type(type_str)
 	if scene == null:
-		main._log_line("[TODO] spawn: no scene for " + type_str)
+		main.runtime._log_line("[TODO] spawn: no scene for " + type_str)
 		return
 	var new_node: Node2D = scene.instantiate()
 	new_node.position = pos

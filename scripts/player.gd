@@ -1,6 +1,6 @@
 extends Sprite2D
 ## player.gd — free 4-direction movement over the built tilemap.
-## Collision is data, not physics: main.is_walkable() implements "read any,
+## Collision is data, not physics: main.world_sys.is_walkable() implements "read any,
 ## write own" style grid rules in Scheme-land; the shell just enforces them.
 ## Sprite layout: Ninja Adventure SpriteSheet.png — 16px cells, 4 columns
 ## (walk frames), rows: 0 down / 1 left / 2 right / 3 up.
@@ -129,7 +129,7 @@ func _move_with_collision(disp: Vector2) -> void:
 		var edge: Vector2 = nx + Vector2(sx, 0) + Vector2(0, y_off)
 		var a: Vector2 = edge + Vector2(0, -HH_TOP)
 		var b: Vector2 = edge + Vector2(0, HH_BOT)
-		if main.is_walkable(a) and main.is_walkable(b):
+		if main.world_sys.is_walkable(a) and main.world_sys.is_walkable(b):
 			position = nx
 	if disp.y != 0:
 		var ny: Vector2 = position + Vector2(0, disp.y)
@@ -137,7 +137,7 @@ func _move_with_collision(disp: Vector2) -> void:
 		var edge_y: Vector2 = ny + Vector2(0, sy) + Vector2(0, y_off)
 		var a2: Vector2 = edge_y + Vector2(-HW, 0)
 		var b2: Vector2 = edge_y + Vector2(HW, 0)
-		if main.is_walkable(a2) and main.is_walkable(b2):
+		if main.world_sys.is_walkable(a2) and main.world_sys.is_walkable(b2):
 			position = ny
 
 func _animate(delta: float, moving: bool) -> void:

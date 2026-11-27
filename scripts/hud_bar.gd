@@ -223,7 +223,7 @@ func _build() -> void:
 	var open := U.make_button("日志", _font)
 	open.custom_minimum_size = Vector2(46, 26)
 	open.pressed.connect(func():
-		if main != null and main.has_method("open_panel"): main.open_panel("quest"))
+		if main != null and main.input_router != null: main.input_router.open_panel("quest"))
 	obj_head.add_child(open)
 
 	# Bounded scroll area: a long quest string must not stretch the dark box
@@ -291,5 +291,5 @@ func _build() -> void:
 	root.add_child(_messages)
 
 func _on_button(which: String) -> void:
-	if main != null and main.has_method("open_panel"):
-		main.open_panel(which)
+	if main != null and main.input_router != null:
+		main.input_router.open_panel(which)

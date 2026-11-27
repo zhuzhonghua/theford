@@ -64,7 +64,7 @@ func _setup_world() -> void:
 	_setup_portals()
 	_setup_astar()
 	main.player.main = main
-	main._setup_camera()
+	main.map_sys.setup_camera()
 	_register_scene_entities()
 
 ## Walkability is authored in the editor:

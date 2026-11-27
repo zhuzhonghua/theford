@@ -28,13 +28,13 @@ func refresh() -> void:
 		return
 	var xs: Array[float] = []
 	var ys: Array[float] = []
-	for name in main.anchor_names():
-		var p: Variant = main.anchor_position(str(name))
+	for name in main._anchors.keys():
+		var p: Variant = main._anchors.get(str(name))
 		if p != null:
 			_items.append({"pos": p, "label": str(name), "kind": "anchor"})
 			xs.append(p.x); ys.append(p.y)
-	for eid in main.portal_positions().keys():
-		var p: Variant = main.portal_positions()[eid]
+	for eid in main._portals.duplicate().keys():
+		var p: Variant = main._portals.duplicate()[eid]
 		if p != null:
 			_items.append({"pos": p, "label": str(eid), "kind": "portal"})
 			xs.append(p.x); ys.append(p.y)

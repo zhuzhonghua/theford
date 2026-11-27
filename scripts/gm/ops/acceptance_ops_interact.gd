@@ -128,7 +128,7 @@ func op_click_hud_button(step: Array, ctx: Object) -> String:
 func op_click_panel_close(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
 		return "click-panel-close 缺少面板名"
-	var close_target: Variant = ctx.main.panel_named(str(step[1]))
+	var close_target: Variant = ctx.main.input_router.panel_named(str(step[1]))
 	if close_target == null:
 		return "未知面板：" + str(step[1])
 	if close_target == null:
@@ -166,7 +166,7 @@ func op_story_beat(step: Array, ctx: Object) -> String:
 		return "story-beat 缺少 beat id"
 	var fired: Variant = await Game.call_async("game:debug-story-beat", [str(step[1])])
 	Game.send("game:story-status")
-	ctx.main._poll_effects()
+	ctx.main.runtime._poll_effects()
 	ctx._current.text = "触发剧情 beat：" + str(step[1])
 	if not bool(fired):
 		return "beat 未触发：" + str(step[1])

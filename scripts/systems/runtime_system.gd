@@ -44,7 +44,7 @@ func update_verb_hint() -> void:
 					hint = "F 砍树" if tool_in_hand else "F 需要装备斧头（I 装备）"
 				else:
 					# Same target as the real E press, so the hint never lies.
-					var pick: Dictionary = main._e_target()
+					var pick: Dictionary = main.world_sys._e_target()
 					match pick.get("kind", ""):
 						"entity":
 							var inter := str(pick.get("id", ""))
@@ -66,7 +66,7 @@ func update_verb_hint() -> void:
 								hint = "E 与%s交谈" % display if display != "" else "E 交谈"
 	if hint != main._verb_hint:
 		main._verb_hint = hint
-		main._refresh_hud()
+		main.runtime._refresh_hud()
 		if main.hud_bar != null:
 			main.hud_bar.set_hint(hint)
 
@@ -236,15 +236,15 @@ func _refresh_hud() -> void:
 	# The old UI/HUD/HUDLabel scene node was removed: status now lives in
 	# scripts/main.hud_bar.gd, which listens to Game.snapshot_changed directly.
 	main.weather.refresh()
-	main._check_game_over()
-	main._check_quest_jingle()
+	main.runtime._check_game_over()
+	main.runtime._check_quest_jingle()
 
 ## A completion counter comes back with the quest log; play the success cue
 ## only when it actually grows (reload resets it, which must not play a jingle).
 func _check_quest_jingle() -> void:
 	var n := int(Game.snapshot.get("quest_completions", 0))
 	if n > main._last_quest_completions:
-		main._play_sfx("success")
+		main.audio_sys.play_sfx("success")
 	main._last_quest_completions = n
 
 ## Scheme owns the death decision (game:hp carries a down flag). The shell just
@@ -255,7 +255,7 @@ func _check_game_over() -> void:
 	if bool(Game.snapshot.get("game_over", false)):
 		if not main.game_over_ui.is_open and not main._restarting:
 			main.game_over_ui.open()
-			main._play_sfx("gameover")
+			main.audio_sys.play_sfx("gameover")
 	elif main.game_over_ui.is_open and not main._restarting:
 		main.game_over_ui.close()
 
@@ -271,7 +271,7 @@ func _restart_game() -> void:
 	if main.gm != null:
 		main.gm.reset_speed()
 	await Game.reload_data()
-	await main._switch_map("village", "village:riverbank")
+	await main.map_sys.switch_map("village", "village:riverbank")
 	# The reload clears the entity registry before the new map re-registers the
 	# main.player, so an in-flight hp reply can still say "down". Read it again now
 	# that the main.player entity is back at full health before releasing the guard.
@@ -281,8 +281,8 @@ func _restart_game() -> void:
 	if bgm != null:
 		bgm.stop()
 	main._current_music = ""
-	await main._play_music_for_map(main._current_map_id)
-	main._refresh_hud()
+	await main.audio_sys.play_music_for_map(main._current_map_id)
+	main.runtime._refresh_hud()
 	main._restarting = false
 
 ## Footsteps follow distance actually walked, not a timer: standing still or a
@@ -348,7 +348,7 @@ func tick(delta: float) -> void:
 		main._effects_accumulator += delta
 		while main._effects_accumulator >= PEOPLE_SECONDS:
 			main._effects_accumulator -= PEOPLE_SECONDS
-			main._poll_effects()
+			main.runtime._poll_effects()
 	main.nav._apply_people(Game.snapshot.get("people", []))
 	main.nav._move_npcs(delta)
 	track_footsteps()
@@ -368,7 +368,7 @@ func tick(delta: float) -> void:
 				var portal_cell := Vector2i(floori(main._portals[pid].x / TILE), floori(main._portals[pid].y / TILE))
 				if player_cell == portal_cell:
 					main._portal_traveling = true
-					main._enter_portal(pid)
+					main.map_sys.enter_portal(pid)
 					break
 	# Magnet pickup: a dropped thing within reach flies into the bag while a
 	# slot takes it. Two tiles, the reach the reference's magnet has.
@@ -378,7 +378,7 @@ func tick(delta: float) -> void:
 				if not is_instance_valid(node):
 					continue
 				if main.player.position.distance_to(node.position) < PICKUP_REACH:
-					main._try_pick(node, PICKUP_TYPES[group])
+					main.runtime._try_pick(node, PICKUP_TYPES[group])
 
 ## Hand one dropped thing to Scheme; free the node only when the bag took it.
 ## A full bag leaves the thing lying on the ground and retries a moment later,
@@ -398,7 +398,7 @@ func _try_pick(node: Node2D, type_id: String) -> void:
 		# A herb now has a real sprite, so make the moment it vanishes readable
 		# too: the HUD hint says what was picked up instead of silently +1.
 		if node.is_in_group("herb"):
-			main._log_line("采到一株草药（已放进背包）")
+			main.runtime._log_line("采到一株草药（已放进背包）")
 		# queue_free waits for the end of the frame, so the in-flight mark stays
 		# on: the pickup loop must not take the same node twice.
 		node.queue_free()

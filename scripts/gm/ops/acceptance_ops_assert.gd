@@ -212,10 +212,10 @@ func op_assert_scene_entity(step: Array, ctx: Object) -> String:
 		return "assert-scene-entity 缺少类型"
 	var want_scene := str(step[1])
 	ctx._current.text = "断言：场景实体类型 = " + want_scene
-	var have_scene: String = ctx.main.entity_scene_type(ctx.main.last_used_id)
+	var have_scene: String = ctx.main.map_sys.entity_scene_type(ctx.main.last_used_id)
 	if have_scene != want_scene:
 		return "期望 %s，实际 %s" % [want_scene, have_scene]
-	if want_scene == "fixture/tree" and not ctx.main.entity_visual_is_tree(ctx.main.last_used_id):
+	if want_scene == "fixture/tree" and not ctx.main.map_sys.entity_visual_is_tree(ctx.main.last_used_id):
 		return "场景里还是树桩（精灵图/缩放未恢复）"
 	return ""
 
@@ -438,7 +438,7 @@ func op_assert_npc_from_creature(step: Array, ctx: Object) -> String:
 	var flee_npc: Node2D = ctx.main.npc_node(str(step[1]))
 	if flee_npc == null:
 		return "找不到 NPC：" + str(step[1])
-	var flee_foe: Node2D = ctx.main._nearest_creature(flee_npc.position, 9999.0)
+	var flee_foe: Node2D = ctx.main.world_sys._nearest_creature(flee_npc.position, 9999.0)
 	if flee_foe == null:
 		return "附近没有史莱姆"
 	var flee_d: float = flee_npc.position.distance_to(flee_foe.position)
@@ -510,7 +510,7 @@ func op_assert_ui_panel(step: Array, ctx: Object) -> String:
 		return "assert-ui-panel 需要面板名与 open|closed"
 	var which_panel := str(step[1])
 	var want_panel_open := str(step[2]) == "open"
-	var target_panel: Variant = ctx.main.panel_named(which_panel)
+	var target_panel: Variant = ctx.main.input_router.panel_named(which_panel)
 	if target_panel == null:
 		return "未知面板：" + which_panel
 	if target_panel == null:

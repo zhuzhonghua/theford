@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## log_panel.gd — L key: rule-engine and system message history.
 ## Previously these flashed on the HUD for five seconds and vanished; the
-## shell keeps the last 20 in main.log_history().
+## shell keeps the last 20 in main._log_history.duplicate().
 
 const U := preload("res://scripts/panel_util.gd")
 
@@ -54,7 +54,7 @@ func _on_snapshot() -> void:
 
 func refresh() -> void:
 	if _text == null or main == null: return
-	var history: Array = main.log_history()
+	var history: Array = main._log_history.duplicate()
 	if history.is_empty():
 		_text.text = "（还没有消息）"
 		return

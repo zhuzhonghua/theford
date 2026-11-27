@@ -62,15 +62,15 @@ func switch_map(map_id: String, at: String) -> void:
 	main.world = new_world
 	main.ground = new_world.get_node_or_null("Ground")
 	main.player = new_world.get_node_or_null("Player")
-	main._setup_world()
+	main.world_sys._setup_world()
 	# Drop the main.player at the destination anchor (e.g. "smithy:door").
 	var anchor_name := at.get_slice(":", 1) if at.contains(":") else at
 	if main.player != null and main._anchors.has(anchor_name):
 		main.player.position = main._anchors[anchor_name]
 	place_npcs_on_entry()
-	main._check_anchors()
+	main.world_sys._check_anchors()
 	Game.send("game:people")
-	await main._play_music_for_map(map_id)
+	await main.audio_sys.play_music_for_map(map_id)
 
 ## Hot reload is a fresh boot, not travel: Scheme drops its run-time state, and
 ## the live map is rebuilt from the authored .tscn so cut trees, emptied chests
@@ -95,7 +95,7 @@ func hot_reload() -> void:
 	# The reload's hp reply lands while the registry is empty; read it again
 	# now that the fresh scene has registered a full-health main.player.
 	await Game.call_async("game:hp")
-	main._refresh_hud()
+	main.runtime._refresh_hud()
 	main._reloading = false
 
 func entity_scene_type(eid: String) -> String:

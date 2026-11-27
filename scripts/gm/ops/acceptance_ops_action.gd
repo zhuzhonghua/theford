@@ -72,7 +72,7 @@ func op_move(step: Array, ctx: Object) -> String:
 	ctx._current.text = "持续输入 %s → %s" % [action, target]
 	Input.action_press(action)
 	var elapsed := 0.0
-	while ctx.main.current_map_id() != target or ctx.main.map_transitioning():
+	while ctx.main.current_map_id() != target or ctx.main.map_sys.transitioning():
 		if not ctx._active:
 			Input.action_release(action)
 			return "已中止"
@@ -107,16 +107,16 @@ func op_goto_map(step: Array, ctx: Object) -> String:
 	if map_id == ctx.main.current_map_id():
 		# Same map: walk, do not teleport. Cross-map stays a door cut.
 		var gm_bare := at.get_slice(":", 1) if at.contains(":") else at
-		var gm_point: Variant = ctx.main.anchor_position(gm_bare)
+		var gm_point: Variant = ctx.main._anchors.get(gm_bare)
 		if gm_point == null:
 			return "当前地图没有锚点：" + at
 		ctx._current.text = "走向 %s:%s" % [map_id, at]
-		if not await ctx.main.walk_player_to(gm_point, 12.0):
+		if not await ctx.main.nav.walk_player_to(gm_point, 12.0):
 			return "走不到 %s:%s" % [map_id, at]
 		await ctx._pause(WALK_PAUSE)
 	else:
 		ctx._current.text = "切换地图 → %s:%s" % [map_id, at]
-		await ctx.main._switch_map(map_id, at)
+		await ctx.main.map_sys.switch_map(map_id, at)
 		await ctx._pause(0.5)
 	return ""
 
@@ -128,9 +128,9 @@ func op_place(step: Array, ctx: Object) -> String:
 	var pb := pat.get_slice(":", 1) if pat.contains(":") else pat
 	if pmap != ctx.main.current_map_id():
 		ctx._current.text = "把玩家放到 %s:%s" % [pmap, pat]
-		await ctx.main._switch_map(pmap, pat)
+		await ctx.main.map_sys.switch_map(pmap, pat)
 	else:
-		var pp: Variant = ctx.main.anchor_position(pb)
+		var pp: Variant = ctx.main._anchors.get(pb)
 		if pp == null:
 			return "当前地图没有锚点：" + pat
 		ctx._current.text = "把玩家放到 %s:%s" % [pmap, pat]
@@ -144,79 +144,79 @@ func op_walk(step: Array, ctx: Object) -> String:
 		return "walk 缺少锚点"
 	var anchor := str(step[1])
 	var walk_bare := anchor.get_slice(":", 1) if anchor.contains(":") else anchor
-	var walk_point: Variant = ctx.main.anchor_position(walk_bare)
+	var walk_point: Variant = ctx.main._anchors.get(walk_bare)
 	if walk_point == null:
-		walk_point = ctx.main.portal_position(walk_bare)
+		walk_point = ctx.main._portals.get(walk_bare)
 	if walk_point == null:
 		return "当前地图没有锚点或 portal：" + anchor
 	ctx._current.text = "走向 " + anchor
-	if not await ctx.main.walk_player_to(walk_point, 12.0):
+	if not await ctx.main.nav.walk_player_to(walk_point, 12.0):
 		return "走不到 " + anchor
 	await ctx._pause(WALK_PAUSE)
 	return ""
 
 func op_walk_interact(step: Array, ctx: Object) -> String:
 	ctx._current.text = "寻找附近的可互动物体"
-	var wi_target: String = ctx.main._nearest_interactable(ctx.main.player.position, 480.0)
+	var wi_target: String = ctx.main.world_sys._nearest_interactable(ctx.main.player.position, 480.0)
 	if wi_target == "":
 		return "附近没有可互动物体"
 	if not await ctx._approach(wi_target):
 		return "走不到可互动物体：" + wi_target
 	ctx._current.text = "E：与 %s 互动" % wi_target
-	await ctx.main._interact_entity(wi_target)
+	await ctx.main.runtime._interact_entity(wi_target)
 	await ctx._pause(ACTION_PAUSE)
 	return ""
 
 func op_walk_use(step: Array, ctx: Object) -> String:
 	ctx._current.text = "寻找附近能砍的树"
-	var wu_tree: Array = ctx.main._nearest_of_types(ctx.main.player.position, 480.0, ["fixture/tree"])
+	var wu_tree: Array = ctx.main.world_sys._nearest_of_types(ctx.main.player.position, 480.0, ["fixture/tree"])
 	if wu_tree[0] == null:
 		return "附近没有树"
 	if not await ctx._approach(str(wu_tree[0])):
 		return "走不到树：" + str(wu_tree[0])
 	ctx._current.text = "F：用手持工具砍树"
-	await ctx.main._fire_use_action()
+	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
 	return ""
 
 func op_use(step: Array, ctx: Object) -> String:
 	ctx._current.text = "F：使用手持工具"
-	var use_tree: Array = ctx.main._nearest_of_types(ctx.main.player.position, 480.0, ["fixture/tree"])
+	var use_tree: Array = ctx.main.world_sys._nearest_of_types(ctx.main.player.position, 480.0, ["fixture/tree"])
 	if use_tree[0] == null:
 		return "附近没有树"
 	if ctx.main.player.position.distance_to(use_tree[1].position) > 48.0:
 		if not await ctx._approach(str(use_tree[0])):
 			return "走不到树：" + str(use_tree[0])
-	await ctx.main._fire_use_action()
+	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
 	return ""
 
 func op_interact(step: Array, ctx: Object) -> String:
 	ctx._current.text = "E：与最近的可互动物体互动"
-	var in_target: String = ctx.main._nearest_interactable(ctx.main.player.position, 480.0)
+	var in_target: String = ctx.main.world_sys._nearest_interactable(ctx.main.player.position, 480.0)
 	if in_target == "":
 		return "附近没有可互动物体"
 	var in_node: Node2D = ctx.main.entity_node(in_target)
 	if in_node != null and ctx.main.player.position.distance_to(in_node.position) > 48.0:
 		if not await ctx._approach(in_target):
 			return "走不到可互动物体：" + in_target
-	await ctx.main._interact_entity(in_target)
+	await ctx.main.runtime._interact_entity(in_target)
 	await ctx._pause(ACTION_PAUSE)
 	return ""
 
 func op_drain(step: Array, ctx: Object) -> String:
 	ctx._current.text = "取回规则引擎排队的延时效果"
 	var drained: Variant = await Game.call_async("game:drain-effects", [])
-	ctx.main._apply_effects(drained)
+	ctx.main.runtime._apply_effects(drained)
 	await ctx._pause(0.3)
 	return ""
 
 func op_walk_to_creature(step: Array, ctx: Object) -> String:
 	# Approach the nearest slime without swinging — used to let it bite.
-	var approach_foe: Node2D = ctx.main._nearest_creature(ctx.main.player.position, 480.0)
+	var approach_foe: Node2D = ctx.main.world_sys._nearest_creature(ctx.main.player.position, 480.0)
 	if approach_foe == null:
 		return "附近没有史莱姆"
-	var approach_id: String = ctx.main._creature_entity_id(approach_foe)
+	var approach_id: String = ctx.main.world_sys._creature_entity_id(approach_foe)
 	if approach_id == "":
 		return "史莱姆没有注册到实体表"
 	ctx._current.text = "走向史莱姆"
@@ -227,26 +227,26 @@ func op_walk_to_creature(step: Array, ctx: Object) -> String:
 
 func op_walk_attack(step: Array, ctx: Object) -> String:
 	# Find the nearest slime, walk to it like a player would, then swing.
-	var foe: Node2D = ctx.main._nearest_creature(ctx.main.player.position, 480.0)
+	var foe: Node2D = ctx.main.world_sys._nearest_creature(ctx.main.player.position, 480.0)
 	if foe == null:
 		return "附近没有史莱姆"
-	var foe_id: String = ctx.main._creature_entity_id(foe)
+	var foe_id: String = ctx.main.world_sys._creature_entity_id(foe)
 	if foe_id == "":
 		return "史莱姆没有注册到实体表：" + str(foe.name)
 	ctx._current.text = "走向史莱姆并攻击"
 	if not await ctx._approach(foe_id):
 		return "走不到史莱姆：" + foe_id
-	await ctx.main._fire_use_action()
+	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
 	return ""
 
 func op_attack(step: Array, ctx: Object) -> String:
 	# Swing at a slime already in reach (walk-attack handles approach).
-	var near_foe: Node2D = ctx.main._nearest_creature(ctx.main.player.position, 48.0)
+	var near_foe: Node2D = ctx.main.world_sys._nearest_creature(ctx.main.player.position, 48.0)
 	if near_foe == null:
 		return "手边没有史莱姆"
 	ctx._current.text = "F：攻击史莱姆"
-	await ctx.main._fire_use_action()
+	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
 	return ""
 
