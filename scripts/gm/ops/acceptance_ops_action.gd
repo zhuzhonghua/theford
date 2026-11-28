@@ -249,4 +249,3 @@ func op_attack(step: Array, ctx: Object) -> String:
 	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
 	return ""
-

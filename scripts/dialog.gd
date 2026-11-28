@@ -21,6 +21,9 @@ var cjk_font: Font
 var is_open := false
 var _npc_id := ""
 var _base_name := ""
+## Small line-source tag inside the dialogue box. Shown even while recording
+## (F1 mechanism HUD is hidden then), so the LLM's role stays visible on video.
+var _source_label: Label
 var _typing := false
 var _type_speed := 40.0  # visible ratio per second
 # True-token streaming: while `game:talk` is in flight, pieces arrive via
@@ -30,6 +33,16 @@ var _stream_buf := ""
 
 func _ready() -> void:
 	visible = false
+	_source_label = Label.new()
+	_source_label.name = "SourceLabel"
+	_source_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_source_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_source_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_source_label.offset_left = -700.0
+	_source_label.offset_top = -28.0
+	_source_label.offset_right = -16.0
+	_source_label.offset_bottom = -12.0
+	$Box.add_child(_source_label)
 	Game.stream_pieces.connect(_on_stream_pieces)
 
 ## Called by main.gd with the project's bundled CJK font (see _load_cjk_font).
@@ -37,6 +50,10 @@ func apply_font(f: Font) -> void:
 	cjk_font = f
 	_name_label.add_theme_font_override("font", f)
 	_text.add_theme_font_override("normal_font", f)
+	if _source_label != null:
+		_source_label.add_theme_font_override("font", f)
+		_source_label.add_theme_font_size_override("font_size", 15)
+		_source_label.add_theme_color_override("font_color", Color(0.45, 0.32, 0.20, 0.9))
 
 ## ------------------------------------------------------------------ flow --
 
@@ -45,6 +62,7 @@ func open_npc(npc: Node2D) -> void:
 	await _set_portrait(_npc_id)
 	_base_name = npc.display_name
 	_name_label.text = _base_name
+	_set_source("")
 	npc.face_towards(position_of_player())
 	_clear_menu()
 	_text.text = ""
@@ -78,6 +96,7 @@ func close() -> void:
 	Modals.pop(self)
 	_typing = false
 	_text.text = ""
+	_set_source("")
 
 ## Id of the npc currently being talked to, "" when the panel is closed.
 func current_npc_id() -> String:
@@ -140,6 +159,8 @@ func _choose(topic: String) -> void:
 		reply = str(out[0])
 		if out.size() >= 4:
 			learned = bool(out[3])
+		if out.size() >= 5 and out[4] is Array:
+			_set_source(_source_text(out[4]))
 	_stream_live = false
 	_stream_buf = ""
 	if learned:
@@ -176,6 +197,28 @@ func _on_stream_pieces(pieces: PackedStringArray) -> void:
 	# The Audio autoload throttles this per key, so a fast token stream still
 	# reads as steady typing instead of a machine-gun of clicks.
 	Audio.play("type")
+
+## Line-source tag: decision = (topic intent verdict reason source model
+## prefill-tps decode-tps quality), from game:talk. Short on purpose — this
+## sits under the dialogue text, not in the F1 mechanism HUD.
+func _source_text(decision: Array) -> String:
+	var source := str(decision[4]) if decision.size() > 4 else ""
+	match source:
+		"llm":
+			var decode := float(decision[7]) if decision.size() > 7 else 0.0
+			return "AI 实时生成 · 解码 %.0f 字/秒" % decode
+		"cache":
+			return "村庄记得 · 缓存命中"
+		"canned":
+			return "剧本台词 · 确定性回复"
+		"fallback":
+			return "预置台词 · 模型未产出"
+		_:
+			return ""
+
+func _set_source(text: String) -> void:
+	if _source_label != null:
+		_source_label.text = text
 
 ## Fire-and-forget typewriter for lines already known (greeting / reply).
 func _type_out_free(line: String) -> void:
