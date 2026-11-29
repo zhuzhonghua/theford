@@ -61,7 +61,8 @@
       (seed = 1337)
       (width = 28)
       (height = 20)
-      (anchors = '("entry" "center" "exit"))
+      (sign-text = "林间木牌：雾里有渡船的旧缆绳痕迹，往东能回渡口村。")
+      (anchors = '("entry" "center" "exit" "ore-1" "ore-2"))
       (portals = (list
                    (table (id = 'to-village) (to = 'village)
                           (at = "village:riverbank") (label = "渡口村"))))

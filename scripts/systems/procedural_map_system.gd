@@ -1,30 +1,37 @@
 extends Node
 ## procedural_map_system.gd — turns a Scheme layout into a live map instance.
 ##
-## Scheme owns the seed, size and semantic names; this system owns every pixel:
-## a TileMapLayer built with the existing world tileset, Marker2D anchors/portals
-## and a fresh Player. The result is handed to map_system.switch_map, which then
-## runs the exact same _setup_world / entity registration path as authored maps.
+## Scheme owns the seed, size, semantic names and sign text; this system owns
+## every pixel: a TileMapLayer built with the existing world tileset, Marker2D
+## anchors / portals / spawn points, and real prop nodes (trees, a readable
+## sign, ore). Everything is added to the same groups and metadata the authored
+## scenes use, so _setup_world, entity registration and the rule engine need no
+## changes at all for a generated map.
 
 const TILE := 16
 const WORLD_TILESET := "res://scenes/world_tileset.tres"
 const PLAYER_SCENE := "res://scenes/player.tscn"
 const PORTAL_HINT := "res://assets/na/Ui/Arrow.png"
+const NATURE_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetNature.png"
+const ELEMENT_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetElement.png"
+const TREE_REGION := Rect2(0, 32, 48, 48)
+const SIGN_REGION := Rect2(176, 16, 48, 20)
 
 var main: Node
 
 func setup(main_node: Node) -> void:
 	main = main_node
 
-## layout = (rows anchors portals), all plain lists from game:map-layout.
+## layout = (rows anchors portals props), all plain lists from game:map-layout.
 ## Returns the new World node (already a child of main) or null on bad data.
 func build(map_id: String, layout: Variant) -> Node2D:
-	if not (layout is Array and layout.size() == 3):
+	if not (layout is Array and layout.size() >= 4):
 		push_error("[procedural] bad layout for " + map_id)
 		return null
 	var rows: Array = layout[0]
 	var anchors: Array = layout[1]
 	var portals: Array = layout[2]
+	var props: Array = layout[3]
 	if rows.is_empty():
 		push_error("[procedural] empty layout for " + map_id)
 		return null
@@ -76,10 +83,59 @@ func build(map_id: String, layout: Variant) -> Node2D:
 		hint.z_index = 10
 		marker.add_child(hint)
 
+	var spawn_root := Node2D.new()
+	spawn_root.name = "SpawnPoints"
+	world.add_child(spawn_root)
+	for p in props:
+		if not (p is Array and p.size() >= 4):
+			continue
+		var kind := str(p[0])
+		var pos := _cell_center(int(p[2]), int(p[3]))
+		if kind == "tree":
+			_build_tree(world, str(p[1]), pos)
+		elif kind == "sign":
+			_build_sign(world, str(p[1]), pos,
+					str(p[4]) if p.size() >= 5 else "一块旧木牌。")
+		elif kind == "ore":
+			var marker := Marker2D.new()
+			marker.name = str(p[1])
+			marker.position = pos
+			spawn_root.add_child(marker)
+
 	var player: Node2D = (load(PLAYER_SCENE) as PackedScene).instantiate() as Node2D
 	player.name = "Player"
 	world.add_child(player)
 	return world
+
+func _build_tree(world: Node2D, id: String, pos: Vector2) -> void:
+	# Same shape as the authored trees: group "obstacle" feeds both the blocked
+	# grid and the entity registry; region_rect/centered are what the rule
+	# engine's stump swap checks.
+	var tree := Sprite2D.new()
+	tree.name = id
+	tree.texture = load(NATURE_TEX)
+	tree.region_enabled = true
+	tree.region_rect = TREE_REGION
+	tree.centered = false
+	tree.offset = Vector2(-24, -48)
+	tree.position = pos
+	tree.add_to_group("obstacle")
+	world.add_child(tree)
+
+func _build_sign(world: Node2D, id: String, pos: Vector2, text: String) -> void:
+	var sign := Sprite2D.new()
+	sign.name = id
+	sign.texture = load(ELEMENT_TEX)
+	sign.region_enabled = true
+	sign.region_rect = SIGN_REGION
+	sign.centered = false
+	sign.offset = Vector2(-24, -20)
+	sign.position = pos
+	sign.add_to_group("interactable")
+	sign.set_meta("entity_type", "fixture/sign")
+	sign.set_meta("entity_tags", ["wooden", "readable"])
+	sign.set_meta("entity_props", [["text", text]])
+	world.add_child(sign)
 
 func _cell_center(x: int, y: int) -> Vector2:
 	return Vector2(x * TILE + TILE / 2.0, y * TILE + TILE / 2.0)
