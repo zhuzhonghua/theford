@@ -4,7 +4,13 @@ extends Node
 var main: Node
 const TILE := 16
 const TREE_REGION := Rect2(0, 32, 48, 48)
+## Generated maps are cheap, deterministic rebuilds; only their layouts are
+## cached. Scene instances are still dropped on exit (dormant maps unload), and
+## all durable state stays in Scheme. KEEP_MAPS mirrors the streaming budget.
+const KEEP_MAPS := 8
 var _traveling := false
+var _layout_cache := {}   # map id -> layout Array from game:map-layout
+var _layout_lru := []     # oldest first
 
 func setup(main_node: Node) -> void:
 	main = main_node
@@ -55,7 +61,19 @@ func switch_map(map_id: String, at: String) -> void:
 	var new_world: Node2D
 	if scene_path == "procedural":
 		# Scheme owns seed/size/names; Godot builds the tiles and markers.
-		var layout: Variant = await Game.call_async("game:map-layout", [map_id])
+		# Cache only the data, never the live scene: leaving a map unloads it,
+		# but returning reuses its layout instead of asking the VM again.
+		var layout: Variant
+		if _layout_cache.has(map_id):
+			layout = _layout_cache[map_id]
+			_layout_lru.erase(map_id)
+			_layout_lru.append(map_id)
+		else:
+			layout = await Game.call_async("game:map-layout", [map_id])
+			_layout_cache[map_id] = layout
+			_layout_lru.append(map_id)
+			while _layout_lru.size() > KEEP_MAPS:
+				_layout_cache.erase(_layout_lru.pop_front())
 		new_world = main.proc_map_sys.build(map_id, layout)
 		if new_world == null:
 			push_error("[map] cannot build procedural map " + map_id)
@@ -91,6 +109,9 @@ func hot_reload() -> void:
 	if main._reloading:
 		return
 	main._reloading = true
+	# Cached layouts may be stale after a data edit; regenerate from the new seed.
+	_layout_cache.clear()
+	_layout_lru.clear()
 	var keep_pos: Vector2 = main.player.position if is_instance_valid(main.player) else Vector2.ZERO
 	var map_id: String = main._current_map_id
 	Modals.close_all()

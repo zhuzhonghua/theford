@@ -62,11 +62,30 @@
       (width = 28)
       (height = 20)
       (sign-text = "林间木牌：雾里有渡船的旧缆绳痕迹，往东能回渡口村。")
-      (anchors = '("entry" "center" "exit" "watcher" "watcher-near" "ore-1" "ore-2"))
+      (anchors = '("entry" "center" "exit" "watcher" "watcher-near"
+                   "gate-1" "ore-1" "ore-2"))
       (portals = (list
                    (table (id = 'to-village) (to = 'village)
-                          (at = "village:riverbank") (label = "渡口村"))))
-      (npcs = '("forester")))))
+                          (at = "village:riverbank") (label = "渡口村"))
+                   (table (id = 'to-glade) (to = 'glade)
+                          (at = "glade:entry") (label = "林间空地"))))
+      (npcs = '("forester")))
+    ;; Second generated map: a different seed and size, reached through the
+    ;; grove's gate. Its only portal returns to the grove's exit anchor.
+    (glade
+      (name = "林间空地")
+      (zone = "peaceful")
+      (music = "village")
+      (scene = "procedural")
+      (seed = 2024)
+      (width = 24)
+      (height = 16)
+      (sign-text = "空地木牌：雾散时能看到河对岸的集市灯火。")
+      (anchors = '("entry" "center" "exit" "ore-1" "ore-2"))
+      (portals = (list
+                   (table (id = 'to-grove) (to = 'grove)
+                          (at = "grove:exit") (label = "雾林小径"))))
+      (npcs = '()))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.

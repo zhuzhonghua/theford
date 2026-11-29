@@ -2,20 +2,22 @@
 ;;
 ;; Scheme owns only generation parameters (seed, size), semantic names and the
 ;; sign's text; Godot turns the result into a TileMapLayer, Marker2D anchors /
-;; portals and real nodes (tree sprites, an interactable sign, ore spawn marks).
-;; The layout is a pure function of the map's data row: no runtime state, no
-;; global RNG (time.scm's mulberry32 state stays reserved for the weather).
+;; portals and real nodes (trees, an interactable sign, ore, NPCs). A layout is
+;; a pure function of the map's data row: no runtime state, no global RNG
+;; (time.scm's mulberry32 stays reserved for the weather), so a generated map
+;; can be dropped and rebuilt byte-identically at any time.
 ;;
 ;; A layout is (rows anchors portals props):
 ;;   rows    list of equal-length strings, '.' = floor, '#' = blocked cell
 ;;   anchors list of (name x y) in tile coordinates
 ;;   portals list of (id x y) in tile coordinates
-;;   props   list of (kind id x y [text]) — kind: "tree" | "sign" | "ore"
+;;   props   list of (kind id x y [extra ...]) — tree / sign / ore / npc
 ;; All of it marshals to GDScript Arrays (lists of strings/numbers).
 ;;
-;; The middle corridor (mid-1 .. mid+1) is never given a wall or a tree, so
-;; entry / center / exit / portal stay connected for every seed. Anchors must
-;; never sit on a portal cell: standing there auto-travels on the next frame.
+;; The middle corridor (mid-1 .. mid+1) never gets a wall or a tree, so the
+;; entry / centre / exit anchors stay connected for every seed. An anchor must
+;; never sit on a portal cell: standing there auto-travels on the next frame,
+;; so every portal gets its own "gate-N" approach anchor one cell to the left.
 
 (require "game.util")
 (require "game.time")   ; u32 / imul: 32-bit helpers, no global RNG touched
@@ -119,9 +121,8 @@
               (list x (+ mid 2))
               (loop (+ dx 1)))))))
 
-(define (mg-props rows w h mid st sign-text)
-  (let* ((trees (mg-tree-props rows w h mid st
-                               (list (cons (quotient w 2) (- mid 2)))))
+(define (mg-props rows w h mid st sign-text reserved)
+  (let* ((trees (mg-tree-props rows w h mid st reserved))
          (used (car trees))
          (base (cdr trees))
          (sign-at (mg-sign-pos rows w mid))
@@ -145,7 +146,7 @@
 ;; NPCs named by the map's data row travel with the layout, so Godot can build
 ;; them synchronously (no RPC round trip) before the player can walk in.
 ;; Result: (id x y display spritesheet-path).
-(define (mg-npc-props m rows w h mid st)
+(define (mg-npc-props m rows w h mid st reserved)
   (let loop ((ids (table-ref m 'npcs '())) (s st) (acc '()))
     (if (null? ids)
         (reverse acc)
@@ -154,14 +155,53 @@
                (person (table-ref *people* sym (table)))
                (display (table-ref person 'display id))
                (sheet (catalog-character sym 'spritesheet))
-               (c (mg-pick-cell rows w h mid s
-                                (list (cons (quotient w 2) (- mid 2))))))
+               (c (mg-pick-cell rows w h mid s reserved)))
           (if c
               (loop (cdr ids) (caddr c)
                     (cons (list "npc" id (car c) (cadr c) display
                                 (if sheet sheet ""))
                           acc))
               (loop (cdr ids) s acc))))))
+
+;; Portal cells are assigned by declaration order: (w-3, mid) for the first,
+;; (w-3, mid+3) for the second, then (2, mid+3) ... Their approach anchors sit
+;; one cell to the left, so walking never ends on a portal cell.
+(define (mg-portal-cells w mid n)
+  (let loop ((i 0) (acc '()))
+    (if (>= i n)
+        (reverse acc)
+        (loop (+ i 1)
+              (cons (cond ((= i 0) (list (- w 3) mid))
+                          ((= i 1) (list (- w 3) (+ mid 3)))
+                          (else (list 2 (+ mid 3))))
+                    acc)))))
+
+(define (mg-clear-cells rows cells w)
+  (if (null? cells)
+      rows
+      (mg-clear-cells (mg-set-cell rows (caar cells) (cadar cells) w ".")
+                      (cdr cells) w)))
+
+(define (mg-pair-cells cells)
+  (map (lambda (c) (cons (car c) (cadr c))) cells))
+
+(define (mg-gate-anchors cells)
+  (let loop ((i 1) (cs (cdr cells)) (acc '()))
+    (if (null? cs)
+        (reverse acc)
+        (loop (+ i 1) (cdr cs)
+              (cons (list (string-append "gate-" (number->string i))
+                          (- (caar cs) 1) (cadar cs))
+                    acc)))))
+
+(define (mg-portal-rows portals cells)
+  (let loop ((ps portals) (cs cells) (acc '()))
+    (if (null? ps)
+        (reverse acc)
+        (loop (cdr ps) (cdr cs)
+              (cons (list (symbol->string (table-ref (car ps) 'id ""))
+                          (caar cs) (cadar cs))
+                    acc)))))
 
 (define (mapgen-layout id)
   (let* ((m (map-get id))
@@ -170,25 +210,33 @@
          (h (table-ref m 'height 20))
          (mid (quotient h 2))
          (entry-x 2)
-         (portal-x (- w 3))
-         (exit-x (- portal-x 1))
+         (exit-x (- w 4))
          (center-x (quotient w 2))
+         (portals (map-portals id))
+         (portal-cells (mg-portal-cells w mid (length portals)))
+         (watch-cell (list center-x (- mid 2)))
+         (gate-cells (map (lambda (c) (list (- (car c) 1) (cadr c)))
+                          (cdr portal-cells)))
+         (reserved (mg-pair-cells (cons watch-cell
+                                        (append portal-cells gate-cells))))
          (carved (mg-carve (mg-blank-rows w h) w h mid seed 12))
-         ;; The watcher cell is reserved for the NPC: clear any wall that the
-         ;; seed happened to drop there, and keep props away from it.
-         (rows (mg-set-cell (car carved) center-x (- mid 2) w "."))
+         ;; Reserved cells are cleared and never given a wall, tree or ore.
+         (rows (mg-clear-cells (car carved)
+                               (cons watch-cell (append portal-cells gate-cells)) w))
          (sign-text (table-ref m 'sign-text "林间木牌：雾里有渡船的旧缆绳痕迹。"))
-         (props (append (mg-props rows w h mid (cdr carved) sign-text)
-                        (mg-npc-props m rows w h mid (cdr carved)))))
-    ;; The exit anchor sits BEFORE the portal cell: standing on a portal
-    ;; auto-travels on the next frame, so an anchor must never share that cell.
+         (props (append (mg-props rows w h mid (cdr carved) sign-text reserved)
+                        (mg-npc-props m rows w h mid (cdr carved) reserved)))
+         (npc-anchors (if (null? (table-ref m 'npcs '()))
+                          '()
+                          (list (list "watcher" center-x (- mid 2))
+                                (list "watcher-near" center-x (- mid 1))))))
     (list rows
-          (list (list "entry" entry-x mid)
-                (list "center" center-x mid)
-                (list "exit" exit-x mid)
-                (list "watcher" center-x (- mid 2))
-                (list "watcher-near" center-x (- mid 1)))
-          (list (list "to-village" portal-x mid))
+          (append (list (list "entry" entry-x mid)
+                        (list "center" center-x mid)
+                        (list "exit" exit-x mid))
+                  npc-anchors
+                  (mg-gate-anchors portal-cells))
+          (mg-portal-rows portals portal-cells)
           props)))
 
 ;; Bridge entry: ids arrive from GDScript as strings.
