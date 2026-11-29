@@ -36,7 +36,9 @@
                    "ore-1" "ore-2" "ore-3"))
       (portals = (list
                    (table (id = 'to-smithy) (to = 'smithy)
-                          (at = "smithy:door") (label = "铁匠铺"))))
+                          (at = "smithy:door") (label = "铁匠铺"))
+                   (table (id = 'to-grove) (to = 'grove)
+                          (at = "grove:entry") (label = "雾林小径"))))
       (npcs = '("smith" "apothecary" "innkeeper" "axun")))
     (smithy
       (name = "铁匠铺")
@@ -47,7 +49,23 @@
       (portals = (list
                    (table (id = 'to-village) (to = 'village)
                           (at = "village:smithy-door") (label = "渡口村"))))
-      (npcs = '("smith")))))
+      (npcs = '("smith")))
+    ;; Procedural map: no authored scene, Godot builds it from game:map-layout.
+    ;; The middle corridor is always clear, so entry/center/exit stay connected
+    ;; no matter which walls the seed scatters.
+    (grove
+      (name = "雾林小径")
+      (zone = "peaceful")
+      (music = "village")
+      (scene = "procedural")
+      (seed = 1337)
+      (width = 28)
+      (height = 20)
+      (anchors = '("entry" "center" "exit"))
+      (portals = (list
+                   (table (id = 'to-village) (to = 'village)
+                          (at = "village:riverbank") (label = "渡口村"))))
+      (npcs = '()))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.

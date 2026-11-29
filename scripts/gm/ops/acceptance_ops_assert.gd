@@ -14,6 +14,7 @@ const OPS := {
 	"assert-quest-panel-state": "op_assert_quest_panel_state",
 	"assert-quest-panel-text": "op_assert_quest_panel_text",
 	"assert-map": "op_assert_map",
+	"assert-map-layout": "op_assert_map_layout",
 	"assert-near": "op_assert_near",
 	"assert-npc": "op_assert_npc",
 	"assert-last-entity-type": "op_assert_last_entity_type",
@@ -163,6 +164,29 @@ func op_assert_map(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：当前地图 = " + expected
 	if ctx.main.current_map_id() != expected:
 		return "期望 %s，实际 %s" % [expected, ctx.main.current_map_id()]
+	return ""
+
+## Procedural maps: the same map id must always yield the same layout, and
+## every row must be equally wide. Both are properties of the Scheme generator,
+## so the assertion calls it directly instead of guessing wall coordinates.
+func op_assert_map_layout(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-map-layout 需要地图名"
+	var map_id := str(step[1])
+	var first: Variant = await Game.call_async("game:map-layout", [map_id])
+	var second: Variant = await Game.call_async("game:map-layout", [map_id])
+	if not (first is Array and second is Array):
+		return "game:map-layout 没有返回布局"
+	if str(first) != str(second):
+		return "同 seed 两次布局不一致"
+	var rows: Array = first[0]
+	if rows.is_empty():
+		return "布局没有行"
+	var width := str(rows[0]).length()
+	for row in rows:
+		if str(row).length() != width:
+			return "布局行宽不一致"
+	ctx._current.text = "断言：%s 布局稳定 %dx%d" % [map_id, width, rows.size()]
 	return ""
 
 func op_assert_near(step: Array, ctx: Object) -> String:

@@ -51,6 +51,7 @@ const NavigationSystem := preload("res://scripts/systems/navigation_system.gd")
 const SaveSystem := preload("res://scripts/systems/save_system.gd")
 const InputRouter := preload("res://scripts/systems/input_router.gd")
 const WorldSystem := preload("res://scripts/systems/world_system.gd")
+const ProceduralMapSystem := preload("res://scripts/systems/procedural_map_system.gd")
 const MapSystem := preload("res://scripts/systems/map_system.gd")
 const RuntimeSystem := preload("res://scripts/systems/runtime_system.gd")
 const AudioSystem := preload("res://scripts/systems/audio_system.gd")
@@ -90,6 +91,7 @@ var nav: NavigationSystem = null
 var saver: SaveSystem = null
 var input_router: InputRouter = null
 var world_sys: WorldSystem = null
+var proc_map_sys: ProceduralMapSystem = null
 var map_sys: MapSystem = null
 var runtime: RuntimeSystem = null
 var audio_sys: AudioSystem = null
@@ -204,6 +206,9 @@ func _ready() -> void:
 	world_sys = WorldSystem.new()
 	add_child(world_sys)
 	world_sys.setup(self)
+	proc_map_sys = ProceduralMapSystem.new()
+	add_child(proc_map_sys)
+	proc_map_sys.setup(self)
 	map_sys = MapSystem.new()
 	add_child(map_sys)
 	map_sys.setup(self)

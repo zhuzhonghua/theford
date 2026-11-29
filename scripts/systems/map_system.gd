@@ -52,13 +52,22 @@ func switch_map(map_id: String, at: String) -> void:
 		# map rebuilds collision/NPC state from scene-tree groups immediately.
 		main.remove_child(main.world)
 		main.world.queue_free()
-	var packed: PackedScene = load("res://" + scene_path)
-	if packed == null:
-		push_error("[map] cannot load scene " + scene_path)
-		return
-	var new_world: Node2D = packed.instantiate()
-	new_world.name = "World"
-	main.add_child(new_world)
+	var new_world: Node2D
+	if scene_path == "procedural":
+		# Scheme owns seed/size/names; Godot builds the tiles and markers.
+		var layout: Variant = await Game.call_async("game:map-layout", [map_id])
+		new_world = main.proc_map_sys.build(map_id, layout)
+		if new_world == null:
+			push_error("[map] cannot build procedural map " + map_id)
+			return
+	else:
+		var packed: PackedScene = load("res://" + scene_path)
+		if packed == null:
+			push_error("[map] cannot load scene " + scene_path)
+			return
+		new_world = packed.instantiate()
+		new_world.name = "World"
+		main.add_child(new_world)
 	main.world = new_world
 	main.ground = new_world.get_node_or_null("Ground")
 	main.player = new_world.get_node_or_null("Player")

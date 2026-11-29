@@ -80,6 +80,7 @@
 (require "game.data.world")
 (require "game.data.types")
 (require "game.data.maps")
+(require "game.mapgen")
 (require "game.data.catalog")
 (require "game.data.dialogue")
 (require "game.data.quests")

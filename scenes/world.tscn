@@ -2531,3 +2531,12 @@ modulate = Color(1, 0.85, 0.25, 1)
 position = Vector2(0, -12)
 z_index = 10
 texture = ExtResource("12_portal_hint")
+
+[node name="to-grove" type="Marker2D" parent="Portals"]
+position = Vector2(392, 424)
+
+[node name="Hint" type="Sprite2D" parent="Portals/to-grove"]
+modulate = Color(1, 0.85, 0.25, 1)
+position = Vector2(0, -12)
+z_index = 10
+texture = ExtResource("12_portal_hint")
