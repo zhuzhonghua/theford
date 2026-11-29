@@ -50,7 +50,7 @@
 (define (topics-quest label) (append *default-topics* (list (cons 'quest label))))
 (define (topics-give label) (append *default-topics* (list (cons 'give label))))
 
-(define *quest-order* '(smith-ore apothecary-herbs clues ferry))
+(define *quest-order* '(smith-ore apothecary-herbs clues ferry forester-traces))
 
 (define *quests*
   (table
@@ -333,4 +333,96 @@
                     (topics = *default-topics*)
                     (say = "得嘞，缆绳接好了。明早头一班渡船，我亲自撑。")
                     (reward = (table (xp = 50)))
+                    (complete = #t)))))
+
+    ;; ---- 方向 3 内容批 5：生成图上的支线（守林人）--------------------------------
+    ;; 把程序化地图的守林人与林间木牌接进任务循环：问话 → 读木牌 → 捡两块矿石
+    ;; 交差。目标 id 用生成图给出的稳定名字（见 mapgen.scm 的 sign 锚点），
+    ;; 不依赖种子算出来的像素坐标。
+    (forester-traces
+      (title = "雾林的旧缆绳")
+      (giver = 'forester)
+      (start = 10)
+      (pack-item = "矿石")
+      (accept-text = "我跟你去林子里看看。")
+      (give-text = "这两块矿石，你拿去修围栏吧。")
+      (objective-order = '(ask sign ore))
+      (hints = (table
+                 (accepted = "守林人的托付有了着落，简短回应，语气放缓。")
+                 (rejected = "守林人必须拒绝，例如：这事你还没答应呢。")
+                 (ignored = "只是闲聊，守林人正常回应即可。")))
+      (reasons = (table
+                   (accept-ok = "玩家答应帮守林人查旧缆绳")
+                   (accept-dup = "这事已经答应过了")
+                   (accept-done = "旧缆绳的事已经查完")
+                   (talk-progress = "问清了雾里那晚的事")
+                   (target-progress = "看过林间木牌")
+                   (give-empty = "玩家背上没有矿石")
+                   (give-not-accepted = "还没答应守林人，不能交矿石")
+                   (give-done = "矿石早就交齐了")
+                   (give-partial = "收下 {n} 块矿石（{delivered} / {need}）")
+                   (idle = "闲聊，不动状态")))
+      (objectives = (table
+                      (ask
+                        (text = "问问守林人雾里旧缆绳的事")
+                        (kind = 'talk)
+                        (need = 1))
+                      (sign
+                        (text = "查看林间木牌")
+                        (kind = 'target)
+                        (target = "grove:sign")
+                        (need = 1))
+                      (ore
+                        (text = "铁矿石")
+                        (kind = 'count)
+                        (type = "item/material/ore")
+                        (need = 2))))
+      (stages = (table
+                  (10
+                    (state = 'not-offered)
+                    (greet = "守林人：雾里有雾里的规矩，生人别往深处走。")
+                    (quest-text = "任务：未接（去雾林小径找守林人）")
+                    (say-reject = "我还不认得你，这些事先别问。")
+                    (on-accept = 20)
+                    (topics = (topics-offer)))
+                  (20
+                    (state = 'accepted)
+                    (greet = "守林人：水急，雾深，夜里别靠近河滩。你要问什么？")
+                    (quest-text = "任务：问问守林人雾里旧缆绳的事")
+                    (objective = 'ask)
+                    (say-reject = "先听我把话说完。")
+                    (topics-empty = (topics-quest "问问旧缆绳"))
+                    (say = "三天前那晚雾特别大，河滩上有响动。你要是真想知道，先去林子里把木牌上的字看清楚。")
+                    (on-talk-complete = 30))
+                  (30
+                    (state = 'accepted)
+                    (greet = "守林人：木牌就在林子中间，字不多，自己去看。")
+                    (quest-text = "任务：查看林间木牌")
+                    (objective = 'sign)
+                    (say-reject = "木牌还没看呢。")
+                    (topics-empty = (topics-quest "聊聊木牌"))
+                    (say = "看完木牌，你就知道这小径通到哪儿了。")
+                    (on-target-complete = 40))
+                  (40
+                    (state = 'accepted)
+                    (greet = "守林人：林子里冲下来的矿石，捡两块给我修围栏。")
+                    (quest-text = "任务：给守林人找矿石（已交 {delivered} / {need}，背上还有 {carried} 块）")
+                    (objective = 'ore)
+                    (say-reject = "矿石还没找齐呢。")
+                    (topics-carry = (topics-give "交矿石（背上 {carried} 块）"))
+                    (topics-empty = (topics-quest "聊聊进度"))
+                    (say = "围栏塌了半边，鹿总要闯进来。两块矿石就够。")
+                    (on-give-complete = 100))
+                  (100
+                    (state = 'completed)
+                    (greet = "守林人：围栏修好了。雾散的时候，看看河对岸。")
+                    (quest-text = "任务：完成！雾林的旧缆绳有了下落。")
+                    (say-reject = "旧缆绳的事已经查完了，快去忙你的吧。")
+                    (topics = *default-topics*)
+                    (say = "得嘞，矿石收下了。这干粮你带着，林子里路长。")
+                    (reward = (table
+                                (xp = 35)
+                                (items = (table
+                                           (type = "item/food/meat")
+                                           (count = 1)))))
                     (complete = #t)))))))

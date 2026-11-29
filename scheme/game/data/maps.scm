@@ -62,7 +62,7 @@
       (width = 28)
       (height = 20)
       (sign-text = "林间木牌：雾里有渡船的旧缆绳痕迹，往东能回渡口村。")
-      (anchors = '("entry" "center" "exit" "watcher" "watcher-near"
+      (anchors = '("entry" "center" "exit" "watcher" "watcher-near" "sign"
                    "gate-1" "ore-1" "ore-2"))
       (portals = (list
                    (table (id = 'to-village) (to = 'village)
@@ -81,7 +81,7 @@
       (width = 24)
       (height = 16)
       (sign-text = "空地木牌：雾散时能看到河对岸的集市灯火。")
-      (anchors = '("entry" "center" "exit" "ore-1" "ore-2"))
+      (anchors = '("entry" "center" "exit" "sign" "ore-1" "ore-2"))
       (portals = (list
                    (table (id = 'to-grove) (to = 'grove)
                           (at = "grove:exit") (label = "雾林小径"))))

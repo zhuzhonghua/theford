@@ -185,6 +185,14 @@
 (define (mg-pair-cells cells)
   (map (lambda (c) (cons (car c) (cadr c))) cells))
 
+;; Props carry their own cells, so a semantic anchor for the sign is taken
+;; from the generated prop instead of recomputing the fallback placement.
+(define (mg-named-prop props kind)
+  (let loop ((ps props))
+    (cond ((null? ps) #f)
+          ((string=? (car (car ps)) kind) (car ps))
+          (else (loop (cdr ps))))))
+
 (define (mg-gate-anchors cells)
   (let loop ((i 1) (cs (cdr cells)) (acc '()))
     (if (null? cs)
@@ -229,12 +237,19 @@
          (npc-anchors (if (null? (table-ref m 'npcs '()))
                           '()
                           (list (list "watcher" center-x (- mid 2))
-                                (list "watcher-near" center-x (- mid 1))))))
+                                (list "watcher-near" center-x (- mid 1)))))
+         ;; Quests and scripts address the sign by name, never by a seed-dependent
+         ;; cell: the anchor points at whatever cell the sign generator picked.
+         (sign-prop (mg-named-prop props "sign"))
+         (sign-anchors (if sign-prop
+                           (list (list "sign" (caddr sign-prop) (cadddr sign-prop)))
+                           '())))
     (list rows
           (append (list (list "entry" entry-x mid)
                         (list "center" center-x mid)
                         (list "exit" exit-x mid))
                   npc-anchors
+                  sign-anchors
                   (mg-gate-anchors portal-cells))
           (mg-portal-rows portals portal-cells)
           props)))

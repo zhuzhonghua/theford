@@ -96,8 +96,11 @@ func build(map_id: String, layout: Variant) -> Node2D:
 		if kind == "tree":
 			_build_tree(world, str(p[1]), pos)
 		elif kind == "sign":
-			_build_sign(world, str(p[1]), pos,
+			var sign_node := _build_sign(world, str(p[1]), pos,
 					str(p[4]) if p.size() >= 5 else "一块旧木牌。")
+			# Stable id for content: a quest can name the generated sign without
+			# depending on the seed or on the order interactables are registered.
+			sign_node.set_meta("entity_id", map_id + ":sign")
 		elif kind == "ore":
 			var marker := Marker2D.new()
 			marker.name = str(p[1])
@@ -138,7 +141,7 @@ func _build_tree(world: Node2D, id: String, pos: Vector2) -> void:
 	tree.add_to_group("obstacle")
 	world.add_child(tree)
 
-func _build_sign(world: Node2D, id: String, pos: Vector2, text: String) -> void:
+func _build_sign(world: Node2D, id: String, pos: Vector2, text: String) -> Sprite2D:
 	var sign := Sprite2D.new()
 	sign.name = id
 	sign.texture = load(ELEMENT_TEX)
@@ -152,6 +155,7 @@ func _build_sign(world: Node2D, id: String, pos: Vector2, text: String) -> void:
 	sign.set_meta("entity_tags", ["wooden", "readable"])
 	sign.set_meta("entity_props", [["text", text]])
 	world.add_child(sign)
+	return sign
 
 func _cell_center(x: int, y: int) -> Vector2:
 	return Vector2(x * TILE + TILE / 2.0, y * TILE + TILE / 2.0)
