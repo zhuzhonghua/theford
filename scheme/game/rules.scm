@@ -49,6 +49,10 @@
 ;; ---- registry --------------------------------------------------------------
 
 (define *rules* '())   ; (id kind host tree) most recently built order irrelevant
+;; Optional hook: when no authored rule answers an event, the mod layer may
+;; propose one. Set by mod.scm; never called from inside a nested emit so a
+;; single player action can only start one proposal.
+(define *undefined-hook* #f)
 ;; Validated mod patches live here (same row shape) and are appended after the
 ;; authored rules on every rebuild, so they never outrank hand-written rules.
 (define *learned-rules* '())
@@ -219,12 +223,20 @@
   (when (>= *depth* 16)
     (error "rule recursion too deep"))
   (set! *depth* (+ *depth* 1))
-  (let loop ((rs (candidates kind (role-value roles 'host))))
-    (when (pair? rs)
-      (let ((leaf (walk-tree (cadddr (car rs)) roles params)))
-        (if (and (pair? leaf) (eq? (car leaf) 'do))
-            (run-effects (cdr leaf) roles params)
-            (loop (cdr rs))))))
+  (let ((answered #f))
+    (let loop ((rs (candidates kind (role-value roles 'host))))
+      (when (pair? rs)
+        (let ((leaf (walk-tree (cadddr (car rs)) roles params)))
+          (if (and (pair? leaf) (eq? (car leaf) 'do))
+              (begin (set! answered #t)
+                     (run-effects (cdr leaf) roles params))
+              (loop (cdr rs))))))
+    ;; Only the top-level event may ask the mod layer; nested impulses that
+    ;; find no answer stay undefined instead of spawning a storm of proposals.
+    (if (and (not answered) (= *depth* 1) *undefined-hook*)
+        (let ((extra (*undefined-hook* kind (role-value roles 'host))))
+          (if extra
+              (set! *fire-effects* (append *fire-effects* extra))))))
   (set! *depth* (- *depth* 1)))
 
 ;; ---- effects ---------------------------------------------------------------

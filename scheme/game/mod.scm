@@ -13,6 +13,7 @@
 (require "game.util")
 (require "game.data.types")
 (require "game.rules")
+(require "game.llm")   ; separate sampler/context for patch generation
 
 (define *mod-events*
   '("act/use" "act/hands" "impulse/handle" "impulse/bite"
@@ -195,6 +196,7 @@
 
 (define (game:mod-clear)
   (set! *learned-rules* '())
+  (set! *mod-pending* '())
   (rebuild-rules!)
   (length *learned-rules*))
 
@@ -215,3 +217,227 @@
 (define (game:mod-unregister-target id)
   (entity-destroy! (string->symbol id))
   (length *entities*))
+
+;; ---- runtime pipeline: undefined event -> proposal -> install -> replay ------
+
+(define *mod-mode* 'model)      ; model | stub-good | stub-bad (dev/test only)
+(define *mod-pending* '())      ; signature -> #t, so one event asks only once
+(define *mod-smpl* #f)
+(define *mod-ctx* #f)
+
+(define (game:mod-set-mode mode)
+  (set! *mod-mode* (string->symbol mode))
+  (symbol->string *mod-mode*))
+
+(define (mod:signature kind host)
+  (string-append kind "/" (symbol->string host)))
+
+;; Called from rules.scm when a top-level event has no answer. Only E on a
+;; fixture is opened to the mod layer; F/strikes stay deterministic.
+(define (mod:undefined kind host)
+  (let* ((sig (if host (mod:signature kind host) ""))
+         (ty (if (and host (entity-get host)) (entity-type host) #f)))
+    (if (and (string=? kind "impulse/handle")
+             ty
+             (is-a ty 'fixture)
+             (not (assoc sig *mod-pending*)))
+        (list (list "mod-request" (symbol->string ty)
+                    (symbol->string host) kind))
+        '())))
+
+(set! *undefined-hook* mod:undefined)
+
+;; ---- a tiny s-expression reader (data only, never eval) ---------------------
+
+(define (mod:skip-space s i)
+  (let ((n (string-length s)))
+    (let loop ((i i))
+      (if (and (< i n)
+               (or (char=? (string-ref s i) #\space)
+                   (char=? (string-ref s i) #\newline)
+                   (char=? (string-ref s i) #\tab)))
+          (loop (+ i 1))
+          i))))
+
+(define (mod:digits ds c)
+  (let loop ((i 0))
+    (cond ((>= i (string-length ds)) #f)
+          ((char=? c (string-ref ds i)) i)
+          (else (loop (+ i 1))))))
+
+(define (mod:digit? c) (if (mod:digits "0123456789" c) #t #f))
+
+(define (mod:all-digits? s)
+  (let loop ((i 0))
+    (cond ((>= i (string-length s)) #t)
+          ((mod:digit? (string-ref s i)) (loop (+ i 1)))
+          (else #f))))
+
+(define (mod:atoi s)
+  (let loop ((i 0) (n 0))
+    (if (>= i (string-length s))
+        n
+        (loop (+ i 1) (+ (* n 10) (mod:digits "0123456789" (string-ref s i)))))))
+
+(define (mod:parse-string s i acc)
+  (let ((n (string-length s)))
+    (if (>= i n)
+        #f
+        (let ((c (string-ref s i)))
+          (cond ((char=? c #\") (cons acc (+ i 1)))
+                ((char=? c #\\)
+                 (if (>= (+ i 1) n) #f
+                     (mod:parse-string s (+ i 2)
+                       (string-append acc (substring s (+ i 1) (+ i 2))))))
+                (else (mod:parse-string s (+ i 1)
+                        (string-append acc (substring s i (+ i 1))))))))))
+
+(define (mod:parse-atom s i)
+  (let ((n (string-length s)))
+    (let loop ((j i))
+      (if (or (>= j n)
+              (char=? (string-ref s j) #\space)
+              (char=? (string-ref s j) #\newline)
+              (char=? (string-ref s j) #\tab)
+              (char=? (string-ref s j) #\()
+              (char=? (string-ref s j) #\))
+              (char=? (string-ref s j) #\"))
+          (if (= j i)
+              #f
+              (let ((tok (substring s i j)))
+                (cons (if (mod:all-digits? tok)
+                          (mod:atoi tok)
+                          (string->symbol tok))
+                      j)))
+          (loop (+ j 1))))))
+
+(define (mod:parse-expr s i)
+  (let ((i (mod:skip-space s i)))
+    (if (>= i (string-length s))
+        #f
+        (let ((c (string-ref s i)))
+          (cond ((char=? c #\() (mod:parse-list s (+ i 1) '()))
+                ((char=? c #\") (mod:parse-string s (+ i 1) ""))
+                (else (mod:parse-atom s i)))))))
+
+(define (mod:parse-list s i acc)
+  (let ((i (mod:skip-space s i)))
+    (if (>= i (string-length s))
+        #f
+        (if (char=? (string-ref s i) #\))
+            (cons (reverse acc) (+ i 1))
+            (let ((r (mod:parse-expr s i)))
+              (if r
+                  (mod:parse-list s (cdr r) (cons (car r) acc))
+                  #f))))))
+
+(define (mod:parse s)
+  (let ((r (mod:parse-expr s 0)))
+    (if r (car r) #f)))
+
+;; ---- constrained generation of the same s-expression -----------------------
+
+(define *mod-grammar*
+  (string-append
+    "root ::= \"(\" sp \"patch\" sp idf sp onf sp hostf sp treef \")\" sp\n"
+    "sp ::= [ \\n\\t]+\n"
+    "idf ::= \"(\" sp \"id\" sp \"\\\"mod/\" modtail \"\\\"\" sp \")\"\n"
+    "modtail ::= [a-z0-9-]+\n"
+    "onf ::= \"(\" sp \"on\" sp \"\\\"\" event \"\\\"\" sp \")\"\n"
+    "event ::= \"impulse/handle\" | \"act/use\"\n"
+    "hostf ::= \"(\" sp \"host\" sp hosttype sp \")\"\n"
+    "hosttype ::= \"fixture/demo-stone\" | \"fixture/sign\"\n"
+    "treef ::= \"(\" sp \"tree\" sp tree sp \")\"\n"
+    "tree ::= do | if | \"inherit\"\n"
+    "do ::= \"(\" sp \"do\" sp effect+ \")\"\n"
+    "effect ::= loge | vfxe\n"
+    "loge ::= \"(\" sp \"log\" sp \"(\" sp \"text\" sp \"\\\"\" text \"\\\"\" sp \")\" sp \")\"\n"
+    "vfxe ::= \"(\" sp \"vfx\" sp \"(\" sp \"fx\" sp \"\\\"\" fxname \"\\\"\" sp \")\" sp \")\"\n"
+    "if ::= \"(\" sp \"if\" sp cond sp tree sp tree sp \")\"\n"
+    "cond ::= \"(\" sp \"param\" sp [a-z]+ sp \"\\\"\" [a-z]+ \"\\\"\" sp \")\"\n"
+    "text ::= [^\\\"]+\n"
+    "fxname ::= \"splash\" | \"leaves\" | \"poof\" | \"sparkle\""))
+
+(define *mod-prompt-template*
+  (string-append
+    "<|im_start|>system\n你是《渡口》的规则作者。只输出一条 Scheme 规则补丁，"
+    "不要解释、不要 markdown、不要 JSON。格式严格如下：\n"
+    "(patch (id \"mod/名字\") (on \"事件\") (host 类型) (tree (do (log (text \"台词\")) (vfx (fx \"特效\")))))\n"
+    "宿主只能是：fixture/demo-stone 或 fixture/sign。事件只能是：impulse/handle 或 act/use。\n"
+    "特效只能是：splash、leaves、poof、sparkle。台词写一句中文，别超过 30 字。\n"
+    "示例：\n"
+    "(patch (id \"mod/stone-glow\") (on \"impulse/handle\") (host fixture/demo-stone) "
+    "(tree (do (log (text \"石头微微发亮\")) (vfx (fx \"splash\")))))\n"
+    "<|im_end|>\n<|im_start|>user\n为宿主 {type} 的事件 {kind} 写一条补丁<|im_end|>\n"
+    "<|im_start|>assistant\n"))
+
+(define (mod:ensure-sampler)
+  (if (not *mod-smpl*)
+      (begin
+        (set! *mod-ctx* (llm-context-new *model* (list (cons 'n-ctx 2048))))
+        (set! *mod-smpl*
+              (llm-sampler-new *model*
+                (list (cons 'temp 0.2) (cons 'top-k 10) (cons 'top-p 0.9)
+                      (cons 'grammar *mod-grammar*)))))))
+
+(define (mod:generate type host kind)
+  (mod:ensure-sampler)
+  (llm-reset *mod-ctx*)
+  (llm-sampler-reset *mod-smpl*)
+  (let ((prompt (string-fill *mod-prompt-template*
+                             (list (cons "{type}" type) (cons "{kind}" kind)))))
+    (string-trim
+      (strip-special
+        (llm-generate *mod-ctx* *mod-smpl* prompt
+          (lambda (piece) #t)
+          (list (cons 'max-tokens 256) (cons 'parse-special #t)))))))
+
+;; Stub modes keep the whole runtime path testable without depending on a
+;; stochastic model; 'model' is the real path used in play.
+(define (game:mod-propose type host kind)
+  (let* ((sig (mod:signature kind (string->symbol host)))
+         (raw (cond ((eq? *mod-mode* 'stub-good) "")
+                    ((eq? *mod-mode* 'stub-bad) "")
+                    (else (mod:generate type host kind))))
+         (parsed (cond ((eq? *mod-mode* 'stub-good) *mod-demo*)
+                       ((eq? *mod-mode* 'stub-bad) *mod-bad*)
+                       (else (mod:parse raw)))))
+    ;; Remember the signature either way: a rejected proposal must not make
+    ;; every subsequent E press ask the model again.
+    (set! *mod-pending* (alist-put *mod-pending* sig #t))
+    (if (not parsed)
+        (list #f (list "模型输出无法解析") raw "")
+        (let ((result (mod:install parsed)))
+          (if (car result)
+              (list #t '() raw (mod-arg (cdr parsed) 'id))
+              (list #f (cadr result) raw ""))))))
+
+(define (game:mod-replay kind host)
+  (let ((id (string->symbol host)))
+    (fire kind (make-roles id 'player #f id) '())))
+
+(define (game:mod-status)
+  (list (symbol->string *mod-mode*)
+        (if *use-llm* *model-desc* "")
+        (length *learned-rules*)
+        (length *mod-pending*)))
+
+(define (game:mod-raw-propose type host kind)
+  (if (eq? *mod-mode* 'model)
+      (mod:generate type host kind)
+      ""))
+
+;; Dev-only: run N constrained generations and report how many parsed and how
+;; many passed the validator. Used to compare the shipped 0.6B with a 1.7B.
+(define (game:mod-eval n)
+  (let loop ((i 0) (valid 0) (parsed 0) (samples '()))
+    (if (>= i n)
+        (list valid parsed (reverse samples))
+        (let* ((raw (mod:generate "fixture/demo-stone" "demo-stone" "impulse/handle"))
+               (p (mod:parse raw))
+               (ok (if p (car (mod:validate p)) #f))
+               (short (substring raw 0 (min 600 (string-length raw)))))
+          (loop (+ i 1)
+                (+ valid (if ok 1 0))
+                (+ parsed (if p 1 0))
+                (cons short samples))))))

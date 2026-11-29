@@ -21,6 +21,13 @@ func register_all() -> void:
 	Effects.register("despawn", _effect_despawn)
 	Effects.register("scene", _effect_scene)
 	Effects.register("say", _effect_say)
+	Effects.register("mod-request", _effect_mod_request)
+
+## An event with no authored rule asks the mod layer for a patch. Generation is
+## async; the bus fires handlers without waiting, so the game keeps running.
+func _effect_mod_request(args: Array) -> void:
+	if args.size() >= 3:
+		await main.runtime._handle_mod_request(args)
 
 ## --- effect adapters: (payload args) -> the existing render helpers -----------
 

@@ -501,6 +501,13 @@ func _prompt(args: PackedStringArray) -> String:
 ## Mod port (batch 1): install / inspect learned rule patches. A legal patch
 ## changes the live rule engine immediately; an illegal one is rejected by the
 ## Scheme validator and never reaches the rules.
+func _mod_spawn_target() -> void:
+	var entry: Variant = await Game.call_async("game:catalog-item", ["item:stone"])
+	var tex_path := str(entry[0]) if entry is Array and not entry.is_empty() \
+			else "assets/na/Items/Resource/Rock.png"
+	main.world_sys.spawn_mod_target(tex_path)
+	await Game.call_async("game:mod-register-target", ["demo-stone"])
+
 func _mod(args: PackedStringArray) -> String:
 	var sub := str(args[0]).to_lower() if args.size() >= 1 else ""
 	match sub:
@@ -510,14 +517,13 @@ func _mod(args: PackedStringArray) -> String:
 				return "mod 没有返回结果"
 			if bool(result[0]):
 				if sub == "demo":
-					var entry: Variant = await Game.call_async("game:catalog-item", ["item:stone"])
-					var tex_path := str(entry[0]) if entry is Array and not entry.is_empty() \
-							else "assets/na/Items/Resource/Rock.png"
-					main.world_sys.spawn_mod_target(tex_path)
-					await Game.call_async("game:mod-register-target", ["demo-stone"])
+					await _mod_spawn_target()
 					return "已安装 learned 规则（共 %d 条），并临时放了一块试炼石：按 E 看变化" % int(result[2])
 				return "已安装 learned 规则（共 %d 条）" % int(result[2])
 			return "补丁被拒绝：" + "; ".join(PackedStringArray(result[1]))
+		"spawn":
+			await _mod_spawn_target()
+			return "已临时生成试炼石（无规则）。按 E 触发未定义事件，看 LLM 提议。"
 		"clear":
 			var left: Variant = await Game.call_async("game:mod-clear", [])
 			main.world_sys.clear_mod_target()
@@ -527,8 +533,22 @@ func _mod(args: PackedStringArray) -> String:
 			if ids is Array and not ids.is_empty():
 				return "learned 规则：" + ", ".join(PackedStringArray(ids))
 			return "learned 规则库为空"
+		"mode":
+			if args.size() < 2:
+				var st: Variant = await Game.call_async("game:mod-status", [])
+				return "当前模式：%s，模型：%s" % [str(st[0]), str(st[1])]
+			var m: Variant = await Game.call_async("game:mod-set-mode", [str(args[1]).to_lower()])
+			return "补丁生成模式：" + str(m)
+		"status":
+			var st2: Variant = await Game.call_async("game:mod-status", [])
+			return "模式 %s · 模型 %s · learned %d · 待答 %d" % [
+					str(st2[0]), str(st2[1]), int(st2[2]), int(st2[3])]
+		"gen":
+			var raw: Variant = await Game.call_async("game:mod-raw-propose",
+					["fixture/demo-stone", "demo-stone", "impulse/handle"])
+			return "模型原始输出：" + str(raw)
 		_:
-			return "用法：mod demo | mod bad | mod rules | mod clear"
+			return "用法：mod demo | bad | spawn | rules | clear | mode | status | gen"
 
 func _give(args: PackedStringArray) -> String:
 	if args.is_empty():

@@ -11,6 +11,7 @@ const PICKUP_TYPES := {"ore": "item/material/ore", "log": "item/material/log",
 const PICKUP_REACH := 32.0
 const PICKUP_RETRY_MS := 1000
 const GM_PAUSE := 0.8
+var _mod_busy := false
 
 
 func setup(main_node: Node) -> void:
@@ -107,6 +108,31 @@ func _interact_entity(target_id: String) -> void:
 ## already updated its state; the registered handlers only render.
 func _apply_effects(effects: Variant) -> void:
 	Effects.dispatch(effects, after_effects)
+
+## A rule-free interaction reaches here via the "mod-request" effect. The
+## proposal runs on the logic worker, so the main thread keeps rendering; once
+## validated the event is replayed and its effects are dispatched normally.
+func _handle_mod_request(args: Array) -> void:
+	if _mod_busy or args.size() < 3:
+		return
+	_mod_busy = true
+	var typ := str(args[0])
+	var host := str(args[1])
+	var kind := str(args[2])
+	_log_line("LLM 提议中：给 %s 的 %s 补一条规则…" % [typ, kind])
+	var reply: Variant = await Game.call_async("game:mod-propose", [typ, host, kind])
+	if reply is Array and reply.size() >= 4:
+		if bool(reply[0]):
+			_log_line("规则已学会：%s（LLM 提议，Scheme 决断）" % str(reply[3]))
+		else:
+			var errs := ""
+			if reply[1] is Array:
+				errs = ", ".join(PackedStringArray(reply[1]))
+			_log_line("提案被拒：" + errs)
+	var replay: Variant = await Game.call_async("game:mod-replay", [kind, host])
+	if replay is Array:
+		Effects.dispatch(replay)
+	_mod_busy = false
 
 ## Kept as a stable callback for the container panel's ✕ button; the logic
 ## lives in the effect system with the rest of the effect handlers.

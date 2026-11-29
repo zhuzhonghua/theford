@@ -23,6 +23,7 @@ const OPS := {
 	"walk-to-creature": "op_walk_to_creature",
 	"walk-attack": "op_walk_attack",
 	"attack": "op_attack",
+	"mod-eval": "op_mod_eval",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -248,4 +249,15 @@ func op_attack(step: Array, ctx: Object) -> String:
 	ctx._current.text = "F：攻击史莱姆"
 	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
+	return ""
+
+## Dev-only capability probe: N constrained generations on the current model,
+## printing parse/validation counts so 0.6B and 1.7B can be compared.
+func op_mod_eval(step: Array, ctx: Object) -> String:
+	var n := int(step[1]) if step.size() >= 2 else 5
+	var result: Variant = await Game.call_async("game:mod-eval", [n])
+	if not (result is Array and result.size() >= 3):
+		return "mod-eval 没有返回结果"
+	print("[mod-eval] n=%d parsed=%d valid=%d samples=%s" % [
+			n, int(result[1]), int(result[0]), str(result[2])])
 	return ""
