@@ -130,6 +130,12 @@
     (fixture/clue/winch
       (name = "绞盘")
       (tags = '("clue" "rope")))
+    ;; A deliberately rule-free interactable: the mod console can install a
+    ;; learned rule for it at runtime, so the same E press changes behaviour.
+    (fixture/demo-stone
+      (name = "试炼石")
+      (tags = '("stone" "readable"))
+      (sprite = "item:stone"))
     (fixture/furniture
       (name = "furniture")
       (tags = '("wooden"))

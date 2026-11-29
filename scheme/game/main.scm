@@ -92,6 +92,7 @@
 (require "game.talk")
 (require "game.entities")
 (require "game.rules")
+(require "game.mod")
 (require "game.combat")
 (require "game.containers")
 (require "game.data.rules")

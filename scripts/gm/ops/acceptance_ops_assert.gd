@@ -62,6 +62,9 @@ const OPS := {
 	"assert-save-exists": "op_assert_save_exists",
 	"assert-save-text": "op_assert_save_text",
 	"assert-clock": "op_assert_clock",
+	"assert-mod-check": "op_assert_mod_check",
+	"assert-mod-rules": "op_assert_mod_rules",
+	"assert-fire": "op_assert_fire",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -188,6 +191,54 @@ func op_assert_map_layout(step: Array, ctx: Object) -> String:
 		if str(row).length() != width:
 			return "布局行宽不一致"
 	ctx._current.text = "断言：%s 布局稳定 %dx%d" % [map_id, width, rows.size()]
+	return ""
+
+func op_assert_mod_check(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-mod-check 需要补丁名与期望 ok|reject"
+	var result: Variant = await Game.call_async("game:debug-mod-check", [str(step[1])])
+	if not (result is Array and result.size() >= 2):
+		return "没有拿到校验结果"
+	var want_ok := str(step[2]) == "ok"
+	if bool(result[0]) != want_ok:
+		return "期望 %s，实际 %s（%s）" % [
+				step[2], "ok" if bool(result[0]) else "reject", str(result[1])]
+	ctx._current.text = "断言：补丁 %s 被%s" % [str(step[1]), "接受" if want_ok else "拒绝"]
+	return ""
+
+func op_assert_mod_rules(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-mod-rules 需要条数"
+	var ids: Variant = await Game.call_async("game:mod-rules", [])
+	var count: int = ids.size() if ids is Array else -1
+	ctx._current.text = "断言：learned 规则 %d 条" % int(step[1])
+	if count != int(step[1]):
+		return "期望 %d 条，实际 %d" % [int(step[1]), count]
+	return ""
+
+## Fire a rule event directly so a learned patch can be checked before and
+## after installation, without depending on where the player happens to stand.
+func op_assert_fire(step: Array, ctx: Object) -> String:
+	if step.size() < 5:
+		return "assert-fire 需要 kind、target、效果名与数量"
+	var kind := str(step[1])
+	var target := str(step[2])
+	var effect := str(step[3])
+	var want := int(step[4])
+	# debug-fire uses the instrument as host; E on a fixture is fired with the
+	# fixture as host, so pass the target as instrument to mirror a real E press.
+	var reply: Variant = await Game.call_async("game:debug-fire",
+			[kind, "player", target, target, []])
+	if not (reply is Array and reply.size() >= 2 and reply[1] is Array):
+		return "debug-fire 没有返回效果"
+	var count := 0
+	var effects: Array = reply[1]
+	for e in effects:
+		if e is Array and not e.is_empty() and str(e[0]) == effect:
+			count += 1
+	ctx._current.text = "断言：%s → %s 效果 %d 个" % [kind, effect, want]
+	if count != want:
+		return "期望 %d 个 %s，实际 %d" % [want, effect, count]
 	return ""
 
 func op_assert_near(step: Array, ctx: Object) -> String:

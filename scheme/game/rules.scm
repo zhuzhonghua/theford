@@ -49,6 +49,9 @@
 ;; ---- registry --------------------------------------------------------------
 
 (define *rules* '())   ; (id kind host tree) most recently built order irrelevant
+;; Validated mod patches live here (same row shape) and are appended after the
+;; authored rules on every rebuild, so they never outrank hand-written rules.
+(define *learned-rules* '())
 
 ;; Built from *rule-data*; data/rules.scm calls this after defining the table,
 ;; and game:reload calls it again after the data module is re-read.
@@ -63,6 +66,7 @@
                         (table-ref row 'tree 'inherit))
                   *rules*)))
     *rule-data*)
+  (set! *rules* (append *rules* *learned-rules*))
   (length *rules*))
 
 ;; ---- host selector ---------------------------------------------------------

@@ -43,6 +43,9 @@ func enter_portal(portal_id: String) -> void:
 ## `at` ("map:anchor"). Rebuilds all per-map state (walkability, anchors,
 ## portals, main.nav grid, camera) and re-seeds NPC positions from the schedule.
 func switch_map(map_id: String, at: String) -> void:
+	# The mod demo target is dev-only; never carry it into another map.
+	if main.world_sys != null:
+		main.world_sys.clear_mod_target()
 	main._current_map_id = map_id
 	main.weather.refresh_ambience()  # rain is audible outside, muffled indoors
 	Modals.close_all()

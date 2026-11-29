@@ -271,11 +271,14 @@ func _e_target() -> Dictionary:
 	var front := _facing_vector()
 	for eid in main._entities.keys():
 		var etype := str(main._entity_types.get(eid, ""))
-		if not (etype == "fixture/sign" or etype == "fixture/container/chest" \
-				or etype.begins_with("fixture/clue")):
+		# Any registered fixture in the interactable group can answer E. A
+		# learned patch can name a brand-new fixture type without editing here.
+		if not etype.begins_with("fixture/"):
 			continue
 		var node: Variant = main._entities[eid]
 		if not is_instance_valid(node) or not (node is Node2D):
+			continue
+		if not (node as Node).is_in_group("interactable"):
 			continue
 		var delta: Vector2 = (node as Node2D).position - main.player.position
 		var d := delta.length()
@@ -303,10 +306,22 @@ func _e_target() -> Dictionary:
 	return best
 
 func _nearest_interactable(pos: Vector2, max_dist: float) -> String:
-	var hit: Array = _nearest_of_types(pos, max_dist,
-			["fixture/sign", "fixture/container/chest",
-			 "fixture/clue/mud", "fixture/clue/rope", "fixture/clue/winch"])
-	return str(hit[0]) if hit[0] != null else ""
+	# Group + registered fixture type, not a hardcoded type list: E on an object
+	# whose behaviour comes from a learned rule goes through the same path.
+	var nearest := ""
+	var best_d := max_dist
+	for eid in main._entities.keys():
+		var etype := str(main._entity_types.get(eid, ""))
+		if not etype.begins_with("fixture/"):
+			continue
+		var node: Variant = main._entities[eid]
+		if not is_instance_valid(node) or not (node as Node).is_in_group("interactable"):
+			continue
+		var d: float = pos.distance_to((node as Node2D).position)
+		if d < best_d:
+			best_d = d
+			nearest = str(eid)
+	return nearest
 
 ## Nearest live creature within `radius`, or null. Uses the creature group so
 ## a despawned slime (freed at the end of the frame) is skipped safely.
@@ -348,3 +363,35 @@ func is_walkable(world_pos: Vector2) -> bool:
 ## main.player collides with is the one just above the node origin.
 func _foot_cell(pos: Vector2) -> Vector2i:
 	return Vector2i(floori(pos.x / TILE), floori((pos.y - 1.0) / TILE))
+
+## Dev-only target for the mod demo: spawned by GM `mod demo`, removed by
+## `mod clear` or a map switch. It is not authored in any .tscn, so a normal
+## game never sees a test object. The sprite comes from the item catalog, the
+## same 16x16 Rock.png the bag uses for stone/ore — no placeholder artwork.
+func spawn_mod_target(texture_path: String) -> void:
+	if main.world == null or main.world.has_node("ModTarget"):
+		return
+	var sprite := Sprite2D.new()
+	sprite.name = "ModTarget"
+	sprite.texture = load("res://" + texture_path)
+	sprite.position = Vector2(408, 264)
+	sprite.add_to_group("interactable")
+	sprite.set_meta("entity_type", "fixture/demo-stone")
+	sprite.set_meta("entity_tags", ["stone", "readable"])
+	sprite.set_meta("entity_props", [["text", "一块普通石头，什么都不会发生。"]])
+	main.world.add_child(sprite)
+	main._entities["demo-stone"] = sprite
+	main._entity_types["demo-stone"] = "fixture/demo-stone"
+	# A dict entry (no Marker2D) is enough for scripted walks and avoids an
+	# "unused Marker2D" warning from the authored-anchor check.
+	main._anchors["demo-stone"] = sprite.position
+
+func clear_mod_target() -> void:
+	if main.world != null:
+		var node: Node = main.world.get_node_or_null("ModTarget")
+		if node != null:
+			node.queue_free()
+	main._entities.erase("demo-stone")
+	main._entity_types.erase("demo-stone")
+	main._anchors.erase("demo-stone")
+	Game.send("game:mod-unregister-target", ["demo-stone"])

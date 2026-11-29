@@ -72,7 +72,7 @@ LLM 会把它翻译成上面的一条指令再执行。"
 const GM_COMMANDS := ["state", "time", "day", "speed", "weather", "people", "npc",
 		"tp", "goto", "anchors", "talk", "reload", "bag", "give", "equip", "unequip",
 		"hp", "hurt", "heal", "restart", "slime", "quest", "volume", "quality", "nl", "prompt",
-		"save", "loadgame", "story"]
+		"save", "loadgame", "story", "mod"]
 
 ## Short names the GM `give` command accepts; anything else is treated as a
 ## full type id ("item/material/ore").
@@ -148,6 +148,7 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"volume": return await _volume(rest)
 		"quality": return await _quality(rest)
 		"story": return await _story(rest)
+		"mod": return await _mod(rest)
 		"prompt": return await _prompt(rest)
 		"give": return await _give(rest)
 		"equip": return await _equip(rest)
@@ -497,6 +498,38 @@ func _prompt(args: PackedStringArray) -> String:
 ## Dev-only item injection, so the panel's live refresh can be exercised
 ## without walking to a pickup. Goes through Scheme's bag-add! like every
 ## other pickup.
+## Mod port (batch 1): install / inspect learned rule patches. A legal patch
+## changes the live rule engine immediately; an illegal one is rejected by the
+## Scheme validator and never reaches the rules.
+func _mod(args: PackedStringArray) -> String:
+	var sub := str(args[0]).to_lower() if args.size() >= 1 else ""
+	match sub:
+		"demo", "bad":
+			var result: Variant = await Game.call_async("game:mod-install", [sub])
+			if not (result is Array and result.size() >= 3):
+				return "mod 没有返回结果"
+			if bool(result[0]):
+				if sub == "demo":
+					var entry: Variant = await Game.call_async("game:catalog-item", ["item:stone"])
+					var tex_path := str(entry[0]) if entry is Array and not entry.is_empty() \
+							else "assets/na/Items/Resource/Rock.png"
+					main.world_sys.spawn_mod_target(tex_path)
+					await Game.call_async("game:mod-register-target", ["demo-stone"])
+					return "已安装 learned 规则（共 %d 条），并临时放了一块试炼石：按 E 看变化" % int(result[2])
+				return "已安装 learned 规则（共 %d 条）" % int(result[2])
+			return "补丁被拒绝：" + "; ".join(PackedStringArray(result[1]))
+		"clear":
+			var left: Variant = await Game.call_async("game:mod-clear", [])
+			main.world_sys.clear_mod_target()
+			return "已清空 learned 规则（原有 %d 条），试炼石已移除" % int(left)
+		"rules":
+			var ids: Variant = await Game.call_async("game:mod-rules", [])
+			if ids is Array and not ids.is_empty():
+				return "learned 规则：" + ", ".join(PackedStringArray(ids))
+			return "learned 规则库为空"
+		_:
+			return "用法：mod demo | mod bad | mod rules | mod clear"
+
 func _give(args: PackedStringArray) -> String:
 	if args.is_empty():
 		return "用法：give <item-type> [n]（如 give ore 3）"
