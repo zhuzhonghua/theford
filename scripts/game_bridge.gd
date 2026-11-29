@@ -28,7 +28,7 @@ signal snapshot_changed
 ## Token pieces streamed out of an in-flight llm-generate (live dialog).
 signal stream_pieces(pieces: PackedStringArray)
 
-const DEFAULT_GGUF := "models/Qwen3-0.6B-Q4_K_M.gguf"
+const DEFAULT_GGUF := "models/Qwen3-1.7B-Q4_K_M.gguf"
 const DEFAULT_AI_QUALITY := "medium"
 const SCHEME_ROOT := "res://scheme"
 const PCK_SCHEME_DIR := "user://scheme_pck"

@@ -441,3 +441,58 @@
                 (+ valid (if ok 1 0))
                 (+ parsed (if p 1 0))
                 (cons short samples))))))
+
+;; ---- save / load: revalidate every stored rule ------------------------------
+
+(define (mod:selector-from-plain plain)
+  (let ((h (make-hash-table)))
+    (for-each (lambda (p) (hash-table-set! h (car p) (cadr p))) plain)
+    h))
+
+(define (mod:restore-rows rows)
+  (set! *learned-rules* '())
+  (set! *mod-pending* '())
+  (let loop ((rs rows) (kept 0) (dropped 0))
+    (if (null? rs)
+        (begin (rebuild-rules!) (list kept dropped))
+        (let* ((row (car rs))
+               (id (car row))
+               (on (cadr row))
+               (sel (caddr row))
+               (tree (cadddr row))
+               (raw-host (let ((hit (assq 'type sel))) (if hit (cadr hit) #f)))
+               (host (if (string? raw-host) (string->symbol raw-host) raw-host))
+               (patch (list 'patch (list 'id id) (list 'on on)
+                            (list 'host host) (list 'tree tree))))
+          (if (and host (car (mod:validate patch)))
+              (begin
+                (set! *learned-rules*
+                      (cons (list id on (mod:selector-from-plain sel) tree)
+                            *learned-rules*))
+                (loop (cdr rs) (+ kept 1) dropped))
+              (loop (cdr rs) kept (+ dropped 1)))))))
+
+(define (mod:patch-to-row p)
+  (let* ((f (cdr p))
+         (id (mod-arg f 'id))
+         (on (mod-arg f 'on))
+         (host (mod-arg f 'host))
+         (tree (mod-arg f 'tree)))
+    (list id on (list (list 'type host)) tree)))
+
+;; The save slot stores only data; game:load calls the setter above, which
+;; revalidates each row and silently drops anything no longer legal.
+(register-save-slot! 'mod-rules
+  (lambda ()
+    (map (lambda (r)
+           (list (car r) (cadr r)
+                 (map (lambda (kv) (list (car kv) (cdr kv)))
+                      (hash-table->alist (caddr r)))
+                 (cadddr r)))
+         *learned-rules*))
+  (lambda (rows) (mod:restore-rows rows))
+  '())
+
+(define (game:mod-restore-test)
+  (mod:restore-rows (list (mod:patch-to-row *mod-demo*)
+                          (mod:patch-to-row *mod-bad*))))

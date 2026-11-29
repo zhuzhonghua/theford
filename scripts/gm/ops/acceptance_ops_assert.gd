@@ -65,6 +65,7 @@ const OPS := {
 	"assert-mod-check": "op_assert_mod_check",
 	"assert-mod-rules": "op_assert_mod_rules",
 	"assert-fire": "op_assert_fire",
+	"assert-mod-restore": "op_assert_mod_restore",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -218,6 +219,19 @@ func op_assert_mod_rules(step: Array, ctx: Object) -> String:
 
 ## Fire a rule event directly so a learned patch can be checked before and
 ## after installation, without depending on where the player happens to stand.
+## Dev check for save-time revalidation: one legal + one illegal stored rule
+## must restore to exactly one learned rule.
+func op_assert_mod_restore(step: Array, ctx: Object) -> String:
+	var want_keep := int(step[1]) if step.size() >= 2 else 1
+	var want_drop := int(step[2]) if step.size() >= 3 else 1
+	var result: Variant = await Game.call_async("game:mod-restore-test", [])
+	if not (result is Array and result.size() >= 2):
+		return "mod-restore-test 没有返回结果"
+	ctx._current.text = "断言：读档重校验保留 %d、丢弃 %d" % [want_keep, want_drop]
+	if int(result[0]) != want_keep or int(result[1]) != want_drop:
+		return "期望保留 %d 丢弃 %d，实际 %s" % [want_keep, want_drop, str(result)]
+	return ""
+
 func op_assert_fire(step: Array, ctx: Object) -> String:
 	if step.size() < 5:
 		return "assert-fire 需要 kind、target、效果名与数量"
