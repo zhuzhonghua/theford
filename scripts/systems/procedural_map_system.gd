@@ -11,6 +11,7 @@ extends Node
 const TILE := 16
 const WORLD_TILESET := "res://scenes/world_tileset.tres"
 const PLAYER_SCENE := "res://scenes/player.tscn"
+const NPC_SCENE := "res://scenes/npc.tscn"
 const PORTAL_HINT := "res://assets/na/Ui/Arrow.png"
 const NATURE_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetNature.png"
 const ELEMENT_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetElement.png"
@@ -86,6 +87,7 @@ func build(map_id: String, layout: Variant) -> Node2D:
 	var spawn_root := Node2D.new()
 	spawn_root.name = "SpawnPoints"
 	world.add_child(spawn_root)
+	var npc_scene: PackedScene = load(NPC_SCENE)
 	for p in props:
 		if not (p is Array and p.size() >= 4):
 			continue
@@ -101,6 +103,20 @@ func build(map_id: String, layout: Variant) -> Node2D:
 			marker.name = str(p[1])
 			marker.position = pos
 			spawn_root.add_child(marker)
+		elif kind == "npc":
+			var npc: Sprite2D = npc_scene.instantiate() as Sprite2D
+			npc.name = "NPC_" + str(p[1])
+			npc.npc_id = str(p[1])
+			npc.display_name = str(p[4]) if p.size() >= 5 else str(p[1])
+			var sheet := str(p[5]) if p.size() >= 6 else ""
+			if not sheet.is_empty():
+				npc.texture = load("res://" + sheet)
+			npc.position = pos
+			world.add_child(npc)
+
+	# NPCs travel with the layout (id x y display spritesheet), so building the
+	# whole map stays synchronous: no RPC round trip can leave the player walking
+	# in before the villagers exist. place_npcs_on_entry moves each to its anchor.
 
 	var player: Node2D = (load(PLAYER_SCENE) as PackedScene).instantiate() as Node2D
 	player.name = "Player"

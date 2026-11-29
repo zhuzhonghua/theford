@@ -21,7 +21,7 @@
 
 (require "game.util")
 
-(define *npcs* '(smith apothecary innkeeper axun))
+(define *npcs* '(smith apothecary innkeeper axun forester))
 
 (define *people*
   (table
@@ -60,4 +60,11 @@
                     (table (from = 11) (to = 13) (at = "village:inn-yard") (activity = 'lunch))
                     (table (from = 13) (to = 19) (at = "village:village-square") (activity = 'loitering))
                     (table (from = 19) (to = 22) (at = "village:axun-stand") (activity = 'loitering))
-                    (table (from = 22) (to = 6) (at = "village:smith-home") (activity = 'sleep)))))))
+                    (table (from = 22) (to = 6) (at = "village:smith-home") (activity = 'sleep)))))
+
+    (forester
+      (display = "守林人")
+      (persona = "你正在扮演渡口村外雾林小径的守林人。话不多，说话慢，常望着林子发呆。你知道这条小径通向旧渡口，也知道缆绳被剪那晚雾特别大。被问起渡船只说：水急，雾深，夜里别靠近河滩。")
+      (schedule = (list
+                    (table (from = 6) (to = 20) (at = "grove:watcher") (activity = 'loitering))
+                    (table (from = 20) (to = 6) (at = "grove:entry") (activity = 'sleep)))))))

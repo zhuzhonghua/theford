@@ -62,11 +62,11 @@
       (width = 28)
       (height = 20)
       (sign-text = "林间木牌：雾里有渡船的旧缆绳痕迹，往东能回渡口村。")
-      (anchors = '("entry" "center" "exit" "ore-1" "ore-2"))
+      (anchors = '("entry" "center" "exit" "watcher" "watcher-near" "ore-1" "ore-2"))
       (portals = (list
                    (table (id = 'to-village) (to = 'village)
                           (at = "village:riverbank") (label = "渡口村"))))
-      (npcs = '()))))
+      (npcs = '("forester")))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.

@@ -25,6 +25,7 @@ const OPS := {
 	"assert-held": "op_assert_held",
 	"assert-bag-slots": "op_assert_bag_slots",
 	"assert-panel": "op_assert_panel",
+	"assert-dialog": "op_assert_dialog",
 	"assert-panel-item": "op_assert_panel_item",
 	"assert-panel-slots": "op_assert_panel_slots",
 	"assert-panel-icons": "op_assert_panel_icons",
@@ -316,6 +317,19 @@ func op_assert_panel(step: Array, ctx: Object) -> String:
 		return "期望%s，实际%s" % [
 				"打开" if want_open else "关闭",
 				"打开" if ctx.main.bag_ui.is_open else "关闭"]
+	return ""
+
+func op_assert_dialog(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-dialog 需要 open|closed"
+	if ctx.main.dialog_ui == null:
+		return "对话框不可用"
+	var want_open := str(step[1]) == "open"
+	ctx._current.text = "断言：对话框%s" % ("打开" if want_open else "关闭")
+	if ctx.main.dialog_ui.is_open != want_open:
+		return "期望%s，实际%s" % [
+				"打开" if want_open else "关闭",
+				"打开" if ctx.main.dialog_ui.is_open else "关闭"]
 	return ""
 
 func op_assert_panel_item(step: Array, ctx: Object) -> String:

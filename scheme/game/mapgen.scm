@@ -20,6 +20,8 @@
 (require "game.util")
 (require "game.time")   ; u32 / imul: 32-bit helpers, no global RNG touched
 (require "game.data.maps")
+(require "game.data.people")
+(require "game.data.catalog")
 
 (define *mg-tree-ids*
   '("tree-0" "tree-1" "tree-2" "tree-3" "tree-4" "tree-5"))
@@ -32,13 +34,13 @@
   (let loop ((i 0) (acc ""))
     (if (>= i w) acc (loop (+ i 1) (string-append acc ch)))))
 
-(define (mg-set-cell rows x y w)
+(define (mg-set-cell rows x y w ch)
   (let loop ((ys rows) (i 0) (acc '()))
     (if (null? ys)
         (reverse acc)
         (loop (cdr ys) (+ i 1)
               (cons (if (= i y)
-                        (string-append (substring (car ys) 0 x) "#"
+                        (string-append (substring (car ys) 0 x) ch
                                        (substring (car ys) (+ x 1) w))
                         (car ys))
                     acc)))))
@@ -66,7 +68,7 @@
           (if (or (= y mid) (= y (- mid 1)) (= y (+ mid 1))
                   (>= x (- w 2)))
               (loop (+ n 1) rs s2)
-              (loop (+ n 1) (mg-set-cell rs x y w) s2))))))
+              (loop (+ n 1) (mg-set-cell rs x y w "#") s2))))))
 
 (define (mg-open rows x y)
   (and (>= y 0) (< y (length rows))
@@ -118,7 +120,8 @@
               (loop (+ dx 1)))))))
 
 (define (mg-props rows w h mid st sign-text)
-  (let* ((trees (mg-tree-props rows w h mid st '()))
+  (let* ((trees (mg-tree-props rows w h mid st
+                               (list (cons (quotient w 2) (- mid 2)))))
          (used (car trees))
          (base (cdr trees))
          (sign-at (mg-sign-pos rows w mid))
@@ -139,6 +142,27 @@
                                   (car c) (cadr c)) acc))
                 (loop (+ n 1) s us acc)))))))
 
+;; NPCs named by the map's data row travel with the layout, so Godot can build
+;; them synchronously (no RPC round trip) before the player can walk in.
+;; Result: (id x y display spritesheet-path).
+(define (mg-npc-props m rows w h mid st)
+  (let loop ((ids (table-ref m 'npcs '())) (s st) (acc '()))
+    (if (null? ids)
+        (reverse acc)
+        (let* ((id (car ids))
+               (sym (string->symbol id))
+               (person (table-ref *people* sym (table)))
+               (display (table-ref person 'display id))
+               (sheet (catalog-character sym 'spritesheet))
+               (c (mg-pick-cell rows w h mid s
+                                (list (cons (quotient w 2) (- mid 2))))))
+          (if c
+              (loop (cdr ids) (caddr c)
+                    (cons (list "npc" id (car c) (cadr c) display
+                                (if sheet sheet ""))
+                          acc))
+              (loop (cdr ids) s acc))))))
+
 (define (mapgen-layout id)
   (let* ((m (map-get id))
          (seed (table-ref m 'seed 1))
@@ -150,15 +174,20 @@
          (exit-x (- portal-x 1))
          (center-x (quotient w 2))
          (carved (mg-carve (mg-blank-rows w h) w h mid seed 12))
-         (rows (car carved))
+         ;; The watcher cell is reserved for the NPC: clear any wall that the
+         ;; seed happened to drop there, and keep props away from it.
+         (rows (mg-set-cell (car carved) center-x (- mid 2) w "."))
          (sign-text (table-ref m 'sign-text "林间木牌：雾里有渡船的旧缆绳痕迹。"))
-         (props (mg-props rows w h mid (cdr carved) sign-text)))
+         (props (append (mg-props rows w h mid (cdr carved) sign-text)
+                        (mg-npc-props m rows w h mid (cdr carved)))))
     ;; The exit anchor sits BEFORE the portal cell: standing on a portal
     ;; auto-travels on the next frame, so an anchor must never share that cell.
     (list rows
           (list (list "entry" entry-x mid)
                 (list "center" center-x mid)
-                (list "exit" exit-x mid))
+                (list "exit" exit-x mid)
+                (list "watcher" center-x (- mid 2))
+                (list "watcher-near" center-x (- mid 1)))
           (list (list "to-village" portal-x mid))
           props)))
 
