@@ -97,8 +97,10 @@
                     (list "spawn 数量只能是 1-3"))
                    (else '()))))
           ((eq? op 'transform)
-           (if (mod:type? (mod-arg args 'into))
-               '() (list "transform 的目标类型不存在")))
+           (let ((into (mod-arg args 'into)))
+             (cond ((not (mod:type? into)) (list "transform 的目标类型不存在"))
+                   ((eq? into host) (list "transform 不能变回宿主自身"))
+                   (else '()))))
           ((eq? op 'emit)
            (let ((imp (mod-arg args 'impulse)) (to (mod-arg args 'to)))
              (cond ((not (mod:symbol-member? imp *mod-impulses*))
@@ -121,10 +123,23 @@
                  (mod:tree-errors (caddr t) host (+ depth 1))
                  (mod:tree-errors (cadddr t) host (+ depth 1)))))
     ((eq? (car t) 'do)
-     (let ((effects (cdr t)))
-       (if (or (< (length effects) 1) (> (length effects) 3))
-           (list "do 只能带 1-3 个效果")
-           (apply append (map (lambda (e) (mod:effect-errors e host)) effects)))))
+     (let* ((effects (cdr t))
+            (has-spawn (any? (lambda (e) (and (pair? e) (eq? (car e) 'spawn))) effects))
+            (has-transform (any? (lambda (e) (and (pair? e) (eq? (car e) 'transform))) effects))
+            (has-emit (any? (lambda (e) (and (pair? e) (eq? (car e) 'emit))) effects)))
+       (append
+         (if (or (< (length effects) 1) (> (length effects) 3))
+             (list "do 只能带 1-3 个效果")
+             '())
+         ;; Economy guard: a thing that makes things must be changed or used
+         ;; up in the same rule, otherwise repeated E presses yield forever.
+         (if (and has-spawn (not has-transform))
+             (list "spawn 必须和 transform 一起写（产物要有代价）")
+             '())
+         (if (and has-emit (not has-transform))
+             (list "emit 必须和 transform 一起写（冲击要有代价）")
+             '())
+         (apply append (map (lambda (e) (mod:effect-errors e host)) effects)))))
     (else (list "未知树节点"))))
 
 (define (mod:validate p)
@@ -180,6 +195,43 @@
              (log (text "试炼石泛起水光，像在回应你。"))
              (vfx (fx "splash"))))))
 
+;; Batch A: a learned rule that actually changes the world — the stone crumbles
+;; into a stump. Transforming the host also gates the patch: the learned rule no
+;; longer matches once the host type changed, so one E press has one effect.
+(define *mod-transform*
+  '(patch
+     (id "mod/stone-crumble")
+     (on "impulse/handle")
+     (host fixture/demo-stone)
+     (tree (do
+             (log (text "试炼石裂开了，露出底下的泥土。"))
+             (transform (into fixture/stump))))))
+
+;; Batch B: the stone drops ore as it crumbles. spawn is paired with transform
+;; so one E press yields at most once; the ore lands beside the stone and the
+;; normal magnet pickup puts it in the bag.
+(define *mod-spawn*
+  '(patch
+     (id "mod/stone-ore")
+     (on "impulse/handle")
+     (host fixture/demo-stone)
+     (tree (do
+             (log (text "试炼石裂开，掉出两块铁矿石。"))
+             (spawn (type item/material/ore) (at host) (count 2))
+             (transform (into fixture/stump))))))
+
+;; Batch C: a learned rule strikes the actor (the player) once as the stone
+;; crumbles. The emit is paired with transform, so one press deals one hit.
+(define *mod-emit*
+  '(patch
+     (id "mod/stone-strike")
+     (on "impulse/handle")
+     (host fixture/demo-stone)
+     (tree (do
+             (log (text "试炼石里钻出一道水刃，擦过了你。"))
+             (emit (impulse strike) (to actor))
+             (transform (into fixture/stump))))))
+
 (define *mod-bad*
   '(patch
      (id "mod/bad-op")
@@ -190,7 +242,11 @@
 ;; ---- bridge -----------------------------------------------------------------
 
 (define (mod:by-name which)
-  (if (string=? which "bad") *mod-bad* *mod-demo*))
+  (cond ((string=? which "bad") *mod-bad*)
+        ((string=? which "transform") *mod-transform*)
+        ((string=? which "spawn") *mod-spawn*)
+        ((string=? which "emit") *mod-emit*)
+        (else *mod-demo*)))
 
 (define (game:mod-install which) (mod:install (mod:by-name which)))
 
@@ -239,7 +295,7 @@
          (ty (if (and host (entity-get host)) (entity-type host) #f)))
     (if (and (string=? kind "impulse/handle")
              ty
-             (is-a ty 'fixture)
+             (or (eq? ty 'fixture/demo-stone) (eq? ty 'fixture/sign))
              (not (assoc sig *mod-pending*)))
         (list (list "mod-request" (symbol->string ty)
                     (symbol->string host) kind))
@@ -350,9 +406,14 @@
     "treef ::= \"(\" sp \"tree\" sp tree sp \")\"\n"
     "tree ::= do | if | \"inherit\"\n"
     "do ::= \"(\" sp \"do\" sp effect+ \")\"\n"
-    "effect ::= loge | vfxe\n"
+    "effect ::= loge | vfxe | transforme | spawne | emite\n"
     "loge ::= \"(\" sp \"log\" sp \"(\" sp \"text\" sp \"\\\"\" text \"\\\"\" sp \")\" sp \")\"\n"
     "vfxe ::= \"(\" sp \"vfx\" sp \"(\" sp \"fx\" sp \"\\\"\" fxname \"\\\"\" sp \")\" sp \")\"\n"
+    "transforme ::= \"(\" sp \"transform\" sp \"(\" sp \"into\" sp transformtype sp \")\" sp \")\"\n"
+    "transformtype ::= \"fixture/stump\" | \"fixture/tree\"\n"
+    "spawne ::= \"(\" sp \"spawn\" sp \"(\" sp \"type\" sp itemtype sp \")\" sp \"(\" sp \"at\" sp \"host\" sp \")\" sp \"(\" sp \"count\" sp [123] sp \")\" sp \")\"\n"
+    "itemtype ::= \"item/material/ore\" | \"item/material/log\" | \"item/material/gel\"\n"
+    "emite ::= \"(\" sp \"emit\" sp \"(\" sp \"impulse\" sp \"strike\" sp \")\" sp \"(\" sp \"to\" sp \"actor\" sp \")\" sp \")\"\n"
     "if ::= \"(\" sp \"if\" sp cond sp tree sp tree sp \")\"\n"
     "cond ::= \"(\" sp \"param\" sp [a-z]+ sp \"\\\"\" [a-z]+ \"\\\"\" sp \")\"\n"
     "text ::= [^\\\"]+\n"
@@ -362,9 +423,13 @@
   (string-append
     "<|im_start|>system\n你是《渡口》的规则作者。只输出一条 Scheme 规则补丁，"
     "不要解释、不要 markdown、不要 JSON。格式严格如下：\n"
-    "(patch (id \"mod/名字\") (on \"事件\") (host 类型) (tree (do (log (text \"台词\")) (vfx (fx \"特效\")))))\n"
+    "(patch (id \"mod/名字\") (on \"事件\") (host 类型) (tree (do 效果 ...)))\n"
     "宿主只能是：fixture/demo-stone 或 fixture/sign。事件只能是：impulse/handle 或 act/use。\n"
+    "效果可用：(log (text \"台词\"))、(vfx (fx \"特效\"))、(transform (into fixture/stump))。\n"
+    "也可写 (spawn (type item/material/ore) (at host) (count 2))，但 spawn 必须与 transform 同写。\n"
+    "也可写 (emit (impulse strike) (to actor)) 打玩家一下，但 emit 也必须与 transform 同写。\n"
     "特效只能是：splash、leaves、poof、sparkle。台词写一句中文，别超过 30 字。\n"
+    "transform 会把宿主变成另一种东西，用来表现一次性的世界变化。\n"
     "示例：\n"
     "(patch (id \"mod/stone-glow\") (on \"impulse/handle\") (host fixture/demo-stone) "
     "(tree (do (log (text \"石头微微发亮\")) (vfx (fx \"splash\")))))\n"

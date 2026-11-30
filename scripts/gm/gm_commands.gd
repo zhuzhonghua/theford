@@ -511,19 +511,24 @@ func _mod_spawn_target() -> void:
 func _mod(args: PackedStringArray) -> String:
 	var sub := str(args[0]).to_lower() if args.size() >= 1 else ""
 	match sub:
-		"demo", "bad":
+		"demo", "bad", "transform", "spawn", "emit":
 			var result: Variant = await Game.call_async("game:mod-install", [sub])
 			if not (result is Array and result.size() >= 3):
 				return "mod 没有返回结果"
 			if bool(result[0]):
-				if sub == "demo":
+				if sub in ["demo", "transform", "spawn", "emit"]:
 					await _mod_spawn_target()
 					return "已安装 learned 规则（共 %d 条），并临时放了一块试炼石：按 E 看变化" % int(result[2])
 				return "已安装 learned 规则（共 %d 条）" % int(result[2])
 			return "补丁被拒绝：" + "; ".join(PackedStringArray(result[1]))
-		"spawn":
+		"spawn", "target":
+			if sub == "spawn":
+				var r2: Variant = await Game.call_async("game:mod-install", ["spawn"])
+				if not (r2 is Array and r2.size() >= 3 and bool(r2[0])):
+					return "spawn 补丁被拒：" + str(r2[1])
 			await _mod_spawn_target()
-			return "已临时生成试炼石（无规则）。按 E 触发未定义事件，看 LLM 提议。"
+			return "已临时生成试炼石%s。按 E 看效果。" % (
+					"（含掉矿规则）" if sub == "spawn" else "（无规则）")
 		"clear":
 			var left: Variant = await Game.call_async("game:mod-clear", [])
 			main.world_sys.clear_mod_target()
@@ -548,7 +553,7 @@ func _mod(args: PackedStringArray) -> String:
 					["fixture/demo-stone", "demo-stone", "impulse/handle"])
 			return "模型原始输出：" + str(raw)
 		_:
-			return "用法：mod demo | bad | spawn | rules | clear | mode | status | gen"
+			return "用法：mod demo | bad | transform | spawn | target | rules | clear | mode | status | gen"
 
 func _give(args: PackedStringArray) -> String:
 	if args.is_empty():

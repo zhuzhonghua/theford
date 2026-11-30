@@ -7,7 +7,7 @@
     (list "gm" "speed 0")
     (list "gm" "mod clear")
     (list "gm" "mod mode model")
-    (list "gm" "mod spawn")
+    (list "gm" "mod target")
     (list "walk" "demo-stone")
     (list "press" "E")
     (list "wait" "6.0")
