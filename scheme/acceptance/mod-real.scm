@@ -18,7 +18,7 @@
     (list "wait" "2.0")
     (list "assert-mod-rules" "1")
     (list "assert-learned-banner" "学会新规则")
-    (list "assert-log" "石碑上的字迹微微发亮")
+    (list "assert-log" "[STUB] 石碑上的字迹微微发亮")
     (list "note" "规则已经生效：同一块石碑再按 E，直接给答案而不再提问" "2.0")
     (list "press" "E")
     (list "wait" "0.8")

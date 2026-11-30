@@ -16,5 +16,6 @@
     ;; 用 assert-not-mod-vocab 反向断言：这些字符串不该出现
     (list "assert-not-mod-vocab" "grammar" "fixture/demo-stone")
     (list "assert-not-mod-vocab" "prompt" "试炼石")
+    (list "assert-not-mod-vocab" "prompt" "[STUB]")
     (list "gm" "speed 1")
     (list "note" "验收完成：正式包只剩真实物件，试炼石只在可选调试区" "2.0")))

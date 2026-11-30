@@ -163,6 +163,77 @@
             (list #t '())
             (list #f errs)))))
 
+;; ---- sandbox replay ---------------------------------------------------------
+;;
+;; openworld validates a patch by replaying its triggering event in an isolated
+;; engine, including 12 back-to-back replays to catch endless yields. Our rules
+;; engine mutates a handful of globals; the sandbox backs them up, installs the
+;; candidate patch alone, replays the event N times with no time passing, counts
+;; productive effects (spawn / hit) and restores everything. A rule that keeps
+;; producing on later replays is rejected — one E press may not mine forever.
+
+(define (mod:productive? e)
+  (and (pair? e)
+       (or (equal? (car e) "spawn") (equal? (car e) "hit"))))
+
+(define (mod:count-productive effects)
+  (let loop ((es effects) (n 0))
+    (cond ((null? es) n)
+          ((mod:productive? (car es)) (loop (cdr es) (+ n 1)))
+          (else (loop (cdr es) n)))))
+
+(define (mod:sandbox p)
+  (let* ((fields (cdr p))
+         (id (mod-arg fields 'id))
+         (on (mod-arg fields 'on))
+         (host (mod-arg fields 'host))
+         (kind (if (string? on) on ""))
+         (fake-host 'mod:sandbox-host)
+         (bak-entities *entities*)
+         (bak-rules *rules*)
+         (bak-learned *learned-rules*)
+         (bak-hook *undefined-hook*)
+         (bak-fire *fire-effects*)
+         (bak-pending *pending-effects*)
+         (bak-depth *depth*)
+         (sel (make-hash-table)))
+    (hash-table-set! sel 'type host)
+    ;; Isolated world: only the host and the actor exist, and only the
+    ;; candidate rule can answer. No mod hook (no nested proposal storms).
+    (set! *entities* '())
+    ;; Build the fake entity directly, bypassing entity-register!'s type-hp
+    ;; lookup: a dev-only host type may not be in data/types.scm, and the
+    ;; sandbox only cares about effects, not durability.
+    (set! *entities* (alist-put *entities* fake-host (list host 10 '() '())))
+    (set! *entities* (alist-put *entities* 'player
+                                (list 'actor/person/player 10 '() '())))
+    (set! *learned-rules* (list (list id kind sel (mod-arg fields 'tree))))
+    (set! *undefined-hook* #f)
+    (set! *fire-effects* '())
+    (set! *pending-effects* '())
+    (set! *depth* 0)
+    (rebuild-rules!)
+    (let replay ((i 0) (counts '()) (endless #f))
+      (if (or endless (>= i 8))
+          (begin
+            (set! *entities* bak-entities)
+            (set! *rules* bak-rules)
+            (set! *learned-rules* bak-learned)
+            (set! *undefined-hook* bak-hook)
+            (set! *fire-effects* bak-fire)
+            (set! *pending-effects* bak-pending)
+            (set! *depth* bak-depth)
+            (rebuild-rules!)
+            (if endless
+                (list #f (list "沙箱重放：事件可无限产出，补丁被拒") counts)
+                (list #t '() counts)))
+          (let* ((fx (fire kind (make-roles fake-host 'player #f fake-host) '()))
+                 (n (mod:count-productive fx)))
+            ;; Replays 2..8 must not keep producing: a cost was paid on the
+            ;; first press (normally a transform), so later presses are silent.
+            (replay (+ i 1) (cons n counts)
+                    (and (>= i 1) (> n 0))))))))
+
 ;; ---- learned library --------------------------------------------------------
 
 (define (mod:drop-id id rows)
@@ -172,20 +243,23 @@
 
 (define (mod:install p)
   (let ((result (mod:validate p)))
-    (if (car result)
-        (let* ((fields (cdr p))
-               ;; rules.scm expects host to be a selector table, not a bare
-               ;; symbol; build the same shape the authored data produces.
-               (sel (make-hash-table))
-               (host-type (mod-arg fields 'host)))
-          (hash-table-set! sel 'type host-type)
-          (set! *learned-rules*
-                (cons (list (mod-arg fields 'id) (mod-arg fields 'on)
-                            sel (mod-arg fields 'tree))
-                      (mod:drop-id (mod-arg fields 'id) *learned-rules*)))
-          (rebuild-rules!)
-          (list #t '() (length *learned-rules*)))
-        (list #f (cadr result) (length *learned-rules*)))))
+    (if (not (car result))
+        (list #f (cadr result) (length *learned-rules*))
+        (let ((sandbox (mod:sandbox p)))
+          (if (not (car sandbox))
+              (list #f (cadr sandbox) (length *learned-rules*))
+              (let* ((fields (cdr p))
+                     ;; rules.scm expects host to be a selector table, not a
+                     ;; bare symbol; build the authored data shape.
+                     (sel (make-hash-table))
+                     (host-type (mod-arg fields 'host)))
+                (hash-table-set! sel 'type host-type)
+                (set! *learned-rules*
+                      (cons (list (mod-arg fields 'id) (mod-arg fields 'on)
+                                  sel (mod-arg fields 'tree))
+                            (mod:drop-id (mod-arg fields 'id) *learned-rules*)))
+                (rebuild-rules!)
+                (list #t '() (length *learned-rules*))))))))
 
 ;; ---- bridge -----------------------------------------------------------------
 
@@ -431,26 +505,44 @@
 (define (mod:scene-line type)
   (mod-host-scene type))
 
-(define (mod:generate type host kind)
+;; The prompt carries the real scene: Godot supplies a compact snapshot
+;; (map/clock/weather/nearby entities), Scheme adds the rules that already
+;; cover this event so the model never writes a duplicate of authored content.
+(define (mod:situation-line host kind scenario)
+  (let* ((existing (map car (candidates kind (string->symbol host))))
+         (parts (append (if (and scenario (pair? scenario)) scenario '())
+                        (list (string-append "known-rules="
+                                             (if (null? existing)
+                                                 "none"
+                                                 (string-join existing "、")))))))
+    (string-append "现场：" (string-join parts "，") "。")))
+
+(define (mod:build-prompt type host kind scenario)
+  (mod:ensure-sampler)
+  (string-fill *mod-prompt-template*
+    (list (cons "{type}" type)
+          (cons "{kind}" kind)
+          (cons "{scene}"
+                (string-append (mod:scene-line type) " "
+                               (mod:situation-line host kind scenario))))))
+
+(define (mod:generate type host kind scenario)
   (mod:ensure-sampler)
   (llm-reset *mod-ctx*)
   (llm-sampler-reset *mod-smpl*)
-  (let ((prompt (string-fill *mod-prompt-template*
-                             (list (cons "{type}" type) (cons "{kind}" kind)
-                                   (cons "{scene}" (mod:scene-line type))))))
-    (string-trim
-      (strip-special
-        (llm-generate *mod-ctx* *mod-smpl* prompt
-          (lambda (piece) #t)
-          (list (cons 'max-tokens 256) (cons 'parse-special #t)))))))
+  (string-trim
+    (strip-special
+      (llm-generate *mod-ctx* *mod-smpl* (mod:build-prompt type host kind scenario)
+        (lambda (piece) #t)
+        (list (cons 'max-tokens 256) (cons 'parse-special #t))))))
 
 ;; One undefined event asks the model once. A debug module may install a hook
 ;; to return a patch directly (stub); with no hook — the shipped game — the
 ;; patch always comes from the LLM via the constrained sampler.
-(define (game:mod-propose type host kind)
+(define (game:mod-propose type host kind scenario)
   (let* ((sig (mod:signature kind (string->symbol host)))
          (stub (if *mod-propose-hook* (*mod-propose-hook* type host kind) #f))
-         (raw (if stub "" (mod:generate type host kind)))
+         (raw (if stub "" (mod:generate type host kind scenario)))
          (parsed (if stub stub (mod:parse raw))))
     ;; Remember the signature either way: a rejected proposal must not make
     ;; every subsequent E press ask the model again.
@@ -494,7 +586,8 @@
                (host (if (string? raw-host) (string->symbol raw-host) raw-host))
                (patch (list 'patch (list 'id id) (list 'on on)
                             (list 'host host) (list 'tree tree))))
-          (if (and host (car (mod:validate patch)))
+          (if (and host (car (mod:validate patch))
+                    (car (mod:sandbox patch)))
               (begin
                 (set! *learned-rules*
                       (cons (list id on (mod:selector-from-plain sel) tree)

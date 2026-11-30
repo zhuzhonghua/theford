@@ -69,6 +69,9 @@ const OPS := {
 	"assert-learned-banner": "op_assert_learned_banner",
 	"assert-mod-vocab": "op_assert_mod_vocab",
 	"assert-not-mod-vocab": "op_assert_not_mod_vocab",
+	"assert-mod-prompt": "op_assert_mod_prompt",
+	"assert-mod-sandbox": "op_assert_mod_sandbox",
+	"assert-mod-sandbox-demo": "op_assert_mod_sandbox_demo",
 	"mod-add-host": "op_mod_add_host",
 }
 
@@ -244,6 +247,41 @@ func op_assert_mod_vocab(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：mod %s 含「%s」" % [field, needle]
 	if not needle in value:
 		return "%s 里没有「%s」" % [field, needle]
+	return ""
+
+## Assert the real scene snapshot and authored rules reached the mod prompt.
+## step: [op, host-type, host-id, kind, fragment]
+func op_assert_mod_sandbox_demo(step: Array, ctx: Object) -> String:
+	var result: Variant = await Game.call_async("game:debug-mod-sandbox-demo", [])
+	ctx._current.text = "沙箱 demo=" + str(result)
+	if not (result is Array and result.size() >= 2):
+		return "沙箱没有返回结果"
+	if not bool(result[0]):
+		return "合法补丁被沙箱拒绝：" + str(result[1])
+	return ""
+
+func op_assert_mod_sandbox(step: Array, ctx: Object) -> String:
+	var result: Variant = await Game.call_async("game:debug-mod-endless", [])
+	if not (result is Array and result.size() >= 2):
+		return "沙箱没有返回结果"
+	var want_ok := str(step[1]) == "ok" if step.size() >= 2 else false
+	ctx._current.text = "断言：无限产出补丁被沙箱%s" % ("接受" if want_ok else "拒绝")
+	if bool(result[0]) != want_ok:
+		return "期望 %s，实际 %s（%s）" % [str(step[1]), str(result[0]), str(result[1])]
+	return ""
+
+func op_assert_mod_prompt(step: Array, ctx: Object) -> String:
+	if step.size() < 5:
+		return "assert-mod-prompt 需要 host-type、host-id、kind 与片段"
+	var scenario: Array = ctx.main.runtime.mod_scenario(str(step[2]))
+	var prompt: Variant = await Game.call_async("game:debug-mod-prompt",
+			[str(step[1]), str(step[2]), str(step[3]), scenario])
+	if not (prompt is String):
+		return "没有取到 mod prompt：" + str(prompt)
+	var fragment := str(step[4])
+	ctx._current.text = "断言：mod prompt 含「%s」" % fragment
+	if not fragment in prompt:
+		return "mod prompt 里没有「%s」\n%s" % [fragment, prompt]
 	return ""
 
 func op_assert_not_mod_vocab(step: Array, ctx: Object) -> String:

@@ -1,61 +1,67 @@
-;; mod_debug.scm — OPTIONAL debug module for the mod pipeline.
+;; mod_debug.scm — OPTIONAL test-only module for the mod pipeline.
 ;;
-;; Delete this file and remove its (require "game.mod_debug") line in main.scm
-;; to ship a build whose only rule patches come from the LLM. It contains:
-;;   * deterministic stub patches (GM `mod demo/bad/transform/spawn/emit`)
-;;   * stub mode selection (GM `mod mode stub-good|stub-bad|model`)
-;;   * a demo target type + GM registration helper (test object, not authored)
-;;   * dev probes: vocab/grammar, generation eval, restore check, add-host
+;; This file lives with the acceptance scripts, NOT with game content. Delete
+;; it, its (require "acceptance.mod_debug") line in main.scm, and scripts/gm/
+;; to ship: the release build then has no stub patches, no test stone, and no
+;; dev probes. Every in-world line below is prefixed [STUB] so it is obvious
+;; in play that it came from a fixed test patch, never from the LLM.
 ;;
-;; The production module exposes one seam, *mod-propose-hook*, which this file
-;; fills; with no hook the shipped game never runs any stub path.
+;; The production mod.scm exposes one seam, *mod-propose-hook*, default #f.
+;; This test module fills it; with no hook the shipped game only ever gets
+;; rule patches from the local model.
 
 (require "game.util")
 (require "game.mod")
 
-;; The test stone's type exists only while this debug module is loaded. It is
-;; deliberately absent from data/types.scm and data/mod.scm, so a release build
-;; (which does not require this file) has no such type at all. Registering it
-;; in the loaded type table is enough for the validator to accept stub patches.
-(if (not (hash-table-exists? *types* 'fixture/demo-stone))
-    (hash-table-set! *types* 'fixture/demo-stone
-      (let ((h (make-hash-table)))
-        (hash-table-set! h 'name "试炼石")
-        (hash-table-set! h 'tags '("stone" "readable"))
-        h)))
+;; The test stone type exists only while this test module is loaded. It is
+;; deliberately absent from data/types.scm and data/mod.scm, so a release
+;; build has no such type at all.
+(define (mod-debug:register-type)
+  (if (not (hash-table-exists? *types* 'fixture/demo-stone))
+      (hash-table-set! *types* 'fixture/demo-stone
+        (let ((h (make-hash-table)))
+          (hash-table-set! h 'name "[STUB] 试炼石")
+          (hash-table-set! h 'tags '("stone" "readable"))
+          h)))
+  #t)
 
-;; ---- stub patches -----------------------------------------------------------
+(mod-debug:register-type)
+;; game:reload re-requires data/types.scm and wipes dev types; re-register.
+(set! *after-reload-hook* mod-debug:register-type)
+
+;; ---- fixed test patches (never used by the shipped game) --------------------
 
 (define *mod-demo*
   '(patch (id "mod/demo-stone") (on "impulse/handle") (host fixture/demo-stone)
-          (tree (do (log (text "试炼石泛起水光，像在回应你。"))
+          (tree (do (log (text "[STUB] 试炼石泛起水光，像在回应你。"))
                     (vfx (fx "splash"))))))
 
 (define *mod-transform*
   '(patch (id "mod/stone-crumble") (on "impulse/handle") (host fixture/demo-stone)
-          (tree (do (log (text "试炼石裂开了，露出底下的泥土。"))
+          (tree (do (log (text "[STUB] 试炼石裂开了，露出底下的泥土。"))
                     (transform (into fixture/stump))))))
 
 (define *mod-spawn*
   '(patch (id "mod/stone-ore") (on "impulse/handle") (host fixture/demo-stone)
-          (tree (do (log (text "试炼石裂开，掉出两块铁矿石。"))
+          (tree (do (log (text "[STUB] 试炼石裂开，掉出两块铁矿石。"))
                     (spawn (type item/material/ore) (at host) (count 2))
                     (transform (into fixture/stump))))))
 
 (define *mod-emit*
   '(patch (id "mod/stone-strike") (on "impulse/handle") (host fixture/demo-stone)
-          (tree (do (log (text "试炼石里钻出一道水刃，擦过了你。"))
+          (tree (do (log (text "[STUB] 试炼石里钻出一道水刃，擦过了你。"))
                     (emit (impulse strike) (to actor))
                     (transform (into fixture/stump))))))
 
+;; Stub replacements for the real landmarks, used by deterministic acceptance.
 (define *mod-stele*
   '(patch (id "mod/stele-glow") (on "impulse/handle") (host fixture/stele)
-          (tree (do (log (text "石碑上的字迹微微发亮：渡口的风还在讲旧事。"))
+          (tree (do (log (text "[STUB] 石碑上的字迹微微发亮：渡口的风还在讲旧事。"))
                     (vfx (fx "sparkle"))))))
 
 (define *mod-ancient*
   '(patch (id "mod/ancient-mark") (on "impulse/handle") (host fixture/ancient-tree)
-          (tree (do (log (text "古树的刻痕里渗出微光：旧渡口的方向。"))
+          (tree (do (log (text "[STUB] 古树的刻痕里渗出微光：旧渡口的方向。"))
                     (vfx (fx "leaves"))))))
 
 (define *mod-bad*
@@ -82,8 +88,8 @@
 (define (game:mod-mode)
   (symbol->string *mod-mode*))
 
-;; The production game:mod-install takes patch DATA. The GM dev command passes
-;; a name; resolve it here and hand the data to the production installer.
+;; Production game:mod-install takes patch DATA; the GM test command passes a
+;; name. Resolve here and hand the data to the production installer.
 (define (game:mod-install-named which)
   (game:mod-install (mod:by-name which)))
 
@@ -119,6 +125,25 @@
         (cons 'grammar *mod-grammar*)
         (cons 'prompt *mod-prompt-template*)))
 
+;; Read-only dev view of the exact prompt a turn would build (no model run).
+;; Read-only dev view of sandbox replay counts for a patch, plus a deliberately
+;; endless-yield patch (spawn with no cost) to prove the guard works.
+(define (game:debug-mod-sandbox p)
+  (mod:sandbox p))
+
+(define *mod-endless*
+  '(patch (id "mod/endless") (on "impulse/handle") (host fixture/stele)
+          (tree (do (spawn (type item/material/ore) (at host) (count 3))))))
+
+(define (game:debug-mod-endless)
+  (mod:sandbox *mod-endless*))
+
+(define (game:debug-mod-sandbox-demo)
+  (mod:sandbox *mod-demo*))
+
+(define (game:debug-mod-prompt type host kind scenario)
+  (mod:build-prompt type host kind scenario))
+
 (define (game:debug-mod-add-host type scene)
   (hash-table-set! *mod-data* 'hosts
     (append (table-ref *mod-data* 'hosts '())
@@ -131,7 +156,8 @@
   (let loop ((i 0) (valid 0) (parsed 0) (samples '()))
     (if (>= i n)
         (list valid parsed (reverse samples))
-        (let* ((raw (mod:generate "fixture/stele" "ferry-stele" "impulse/handle"))
+        (let* ((raw (mod:generate "fixture/stele" "ferry-stele" "impulse/handle"
+                                  (list "map=village" "weather=sun")))
                (p (mod:parse raw))
                (ok (if p (car (mod:validate p)) #f))
                (short (substring raw 0 (min 600 (string-length raw)))))

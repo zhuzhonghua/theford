@@ -19,7 +19,7 @@
     (list "wait" "2.0")
     (list "assert-mod-rules" "1")
     (list "assert-learned-banner" "学会新规则")
-    (list "assert-log" "古树的刻痕里渗出微光")
+    (list "assert-log" "[STUB] 古树的刻痕里渗出微光")
     (list "note" "学到的规则属于真实物件类型，不只测试用的试炼石" "2.0")
     (list "gm" "mod clear")
     (list "gm" "mod mode model")

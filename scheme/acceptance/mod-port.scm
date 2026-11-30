@@ -22,7 +22,7 @@
     (list "note" "同一块石头再按 E：规则引擎现在有了新答案" "2.2")
     (list "walk" "demo-stone")
     (list "press" "E")
-    (list "assert-log" "试炼石泛起水光")
+    (list "assert-log" "[STUB] 试炼石泛起水光")
     (list "note" "mod clear 把 learned 规则撤掉，世界恢复作者规则的样子" "2.0")
     (list "gm" "mod clear")
     (list "assert-mod-rules" "0")

@@ -97,13 +97,18 @@
 (require "game.combat")
 (require "game.containers")
 (require "game.data.rules")
+;; Optional hook for test-only modules to re-register dev state after a data
+;; reload wipes it. Production leaves this #f. Defined before the optional
+;; modules so they can set it while main.scm is still loading.
+(define *after-reload-hook* #f)
+
 ; Optional debug module (see gm.scm). Remove this line and the file to ship
 ; without the GM console; nothing else references it.
 (require "game.gm")
-; Optional mod debug module: stub patches, test target and dev probes. Delete
-; this line and mod_debug.scm to ship a build whose patches come only from the
-; LLM. Delete gm.scm too if the GM console is not wanted.
-(require "game.mod_debug")
+; Optional TEST-ONLY module (lives with acceptance scripts): stub patches,
+; test target and dev probes. Delete this line, acceptance/mod_debug.scm and
+; scripts/gm/ to ship a build whose rules and lines come only from the LLM.
+(require "acceptance.mod_debug")
 ;; Loaded last: the snapshot touches every state module above.
 (require "game.save")
 
@@ -175,4 +180,5 @@
   ;; previous session must not survive: Godot re-registers the authored scene
   ;; right after this call, repopulating the registry with starting values.
   (reset-entities!)
+  (if *after-reload-hook* (*after-reload-hook*))
   (game:status))

@@ -25,7 +25,7 @@
     (list "walk" "demo-stone")
     (list "press" "E")
     (list "wait" "0.8")
-    (list "assert-log" "试炼石泛起水光")
+    (list "assert-log" "[STUB] 试炼石泛起水光")
     (list "gm" "mod clear")
 
     ;; ---- 2. transform -------------------------------------------------------
@@ -35,7 +35,7 @@
     (list "walk" "demo-stone")
     (list "press" "E")
     (list "wait" "0.8")
-    (list "assert-log" "试炼石裂开了")
+    (list "assert-log" "[STUB] 试炼石裂开了")
     (list "assert-last-entity-type" "fixture/stump")
     (list "gm" "mod clear")
 
@@ -46,7 +46,7 @@
     (list "walk" "demo-stone")
     (list "press" "E")
     (list "wait" "1.2")
-    (list "assert-log" "掉出两块铁矿石")
+    (list "assert-log" "[STUB] 试炼石裂开，掉出两块铁矿石")
     (list "assert-bag" "item/material/ore" "2")
     (list "press" "E")
     (list "wait" "0.6")

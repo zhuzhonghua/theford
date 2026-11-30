@@ -28,9 +28,11 @@
     (transform-types = '("fixture/stump" "fixture/tree"))
     ;; The example patch shown in the prompt, as data. Uses a real landmark so
     ;; the shipped prompt never mentions a test object.
-    (example = '(patch (id "mod/stele-glow") (on "impulse/handle")
+    ;; Schema example only: the placeholder text teaches the shape, it is not
+    ;; game content. The model writes the real line at generation time.
+    (example = '(patch (id "mod/example") (on "impulse/handle")
                        (host fixture/stele)
-                       (tree (do (log (text "石碑上的字迹微微发亮。"))
+                       (tree (do (log (text "〈一句你自己写的中文台词〉"))
                                  (vfx (fx "sparkle"))))))
     ;; Each host row: (type-string display-name situation-line)
     (hosts = (list

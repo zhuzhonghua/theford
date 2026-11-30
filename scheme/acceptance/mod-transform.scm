@@ -14,7 +14,7 @@
     (list "walk" "demo-stone")
     (list "press" "E")
     (list "wait" "1.0")
-    (list "assert-log" "试炼石裂开了")
+    (list "assert-log" "[STUB] 试炼石裂开了")
     (list "assert-last-entity-type" "fixture/stump")
     (list "note" "宿主类型变了，规则不再命中：再按 E 不会有第二次变化" "2.0")
     (list "press" "E")

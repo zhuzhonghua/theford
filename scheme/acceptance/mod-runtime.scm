@@ -15,7 +15,7 @@
     (list "press" "E")
     (list "wait" "2.0")
     (list "assert-mod-rules" "1")
-    (list "assert-log" "试炼石泛起水光")
+    (list "assert-log" "[STUB] 试炼石泛起水光")
     (list "note" "合法提议被接受：规则引擎现在有了答案，同一事件被重放" "2.2")
     (list "gm" "mod clear")
     (list "gm" "mod mode stub-bad")

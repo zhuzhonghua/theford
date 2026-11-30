@@ -14,7 +14,7 @@
     (list "walk" "demo-stone")
     (list "press" "E")
     (list "wait" "1.2")
-    (list "assert-log" "掉出两块铁矿石")
+    (list "assert-log" "[STUB] 试炼石裂开，掉出两块铁矿石")
     (list "assert-bag" "item/material/ore" "2")
     (list "assert-last-entity-type" "fixture/stump")
     (list "note" "产物有代价：石头已经变成树桩，再按 E 不会无限刷矿" "2.0")

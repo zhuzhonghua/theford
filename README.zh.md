@@ -11,7 +11,7 @@
 - **引擎**：Godot 4.x（本机 4.7.2），只做表现层
 - **脚本**：`scheme/game/main.scm` 拥有全部游戏状态（任务状态机/对话历史/背包）
 - **LLM**：scmllama（dummyscheme + llama.cpp）以 GDExtension 形式内嵌，
-  本地 Qwen3-1.7B 生成 NPC 台词与规则补丁（权重随包分发）；无模型时只回退占位符 `……`，任务仍可通关但没有台词
+  本地 Qwen3-1.7B 动态生成 NPC 台词与规则补丁（权重随包分发）；模型是硬依赖，加载失败会阻断进入游戏
 - **素材**：Ninja Adventure（CC0）+ lsw 自绘 CC0 素材
 
 ## 运行

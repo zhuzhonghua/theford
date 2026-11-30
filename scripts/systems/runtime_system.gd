@@ -112,6 +112,34 @@ func _apply_effects(effects: Variant) -> void:
 ## A rule-free interaction reaches here via the "mod-request" effect. The
 ## proposal runs on the logic worker, so the main thread keeps rendering; once
 ## validated the event is replayed and its effects are dispatched normally.
+## A compact, deterministic snapshot of the world around the host. Godot owns
+## positions and geometry, so it builds this; Scheme only turns it into prompt
+## text. Kept small (6 nearest entities) so it fits the model's context.
+func mod_scenario(host_id: String) -> Array:
+	var out: Array = []
+	out.append("map=%s" % str(main._current_map_id))
+	var s := Game.snapshot
+	out.append("clock=%d/%02d:%02d" % [
+			int(s.get("day", 1)), int(s.get("hour", 8)), int(s.get("minute", 0))])
+	out.append("weather=%s" % str(s.get("weather", "sun")))
+	var near: Array = []
+	if main.player != null:
+		for eid in main._entities.keys():
+			if str(eid) == host_id or str(eid) == "player":
+				continue
+			var node: Variant = main._entities[eid]
+			if not is_instance_valid(node) or not (node is Node2D):
+				continue
+			var d: float = main.player.position.distance_to((node as Node2D).position)
+			if d <= 80.0:
+				near.append("%s@%d" % [str(main._entity_types.get(eid, "?")), int(d / 16.0)])
+				if near.size() >= 6:
+					break
+	if near.is_empty():
+		near.append("none")
+	out.append("nearby=" + ", ".join(PackedStringArray(near)))
+	return out
+
 func _handle_mod_request(args: Array) -> void:
 	if _mod_busy or args.size() < 3:
 		return
@@ -120,7 +148,8 @@ func _handle_mod_request(args: Array) -> void:
 	var host := str(args[1])
 	var kind := str(args[2])
 	_log_line("LLM 提议中：给 %s 的 %s 补一条规则…" % [typ, kind])
-	var reply: Variant = await Game.call_async("game:mod-propose", [typ, host, kind])
+	var scenario: Array = mod_scenario(host)
+	var reply: Variant = await Game.call_async("game:mod-propose", [typ, host, kind, scenario])
 	if reply is Array and reply.size() >= 4:
 		if bool(reply[0]):
 			_log_line("规则已学会：%s（LLM 提议，Scheme 决断）" % str(reply[3]))
