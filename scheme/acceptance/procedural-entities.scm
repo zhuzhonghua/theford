@@ -10,9 +10,11 @@
     (list "note" "批 2：生成图上按种子摆了 6 棵树、1 块木牌和 2 处矿石" "2.6")
     (list "gm" "speed 0")
     (list "place" "village" "village:riverbank")
+    (list "walk" "grove-gate")
     (list "move" "move_right" "grove")
     (list "assert-map" "grove")
-    (list "assert-group-count" "obstacle" "6")
+    ;; 墙格现在长成树（107 棵），道具再加 6 棵：总数固定来自 seed
+    (list "assert-group-count" "obstacle" "107")
     (list "note" "先去读木牌：走到旁边按 E，文字来自地图数据不是脚本" "2.0")
     (list "walk-interact")
     (list "assert-log" "雾里有渡船的旧缆绳痕迹")

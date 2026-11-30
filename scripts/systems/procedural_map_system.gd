@@ -49,11 +49,12 @@ func build(map_id: String, layout: Variant) -> Node2D:
 	for y in range(rows.size()):
 		var row := str(rows[y])
 		for x in range(row.length()):
+			# Every cell gets a floor tile so get_used_rect() spans the whole
+			# grid. Walls are tree sprites (obstacle group) instead of water
+			# tiles: same blocked grid, but the forest reads as fog-woods.
+			ground.set_cell(Vector2i(x, y), 0, Vector2i(11, 12), 0)
 			if row[x] == "#":
-				# source 1 / atlas (1,1) is the water tile with blocked=true.
-				ground.set_cell(Vector2i(x, y), 1, Vector2i(1, 1), 0)
-			else:
-				ground.set_cell(Vector2i(x, y), 0, Vector2i(11, 12), 0)
+				_build_tree(world, "wall-tree-%d-%d" % [x, y], _cell_center(x, y))
 
 	var anchor_root := Node2D.new()
 	anchor_root.name = "Anchors"

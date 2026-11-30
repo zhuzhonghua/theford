@@ -33,7 +33,7 @@
                    "inn" "inn-yard" "riverbank" "village-square"
                    "smith-home" "apothecary-home" "innkeeper-home" "smithy-door"
                    "river-mud" "rope-end" "winch" "axun-stand" "axun-spot"
-                   "ore-1" "ore-2" "ore-3"))
+                   "ore-1" "ore-2" "ore-3" "grove-gate"))
       (portals = (list
                    (table (id = 'to-smithy) (to = 'smithy)
                           (at = "smithy:door") (label = "铁匠铺"))

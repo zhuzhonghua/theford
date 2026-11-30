@@ -2521,6 +2521,9 @@ position = Vector2(392, 248)
 [node name="axun-spot" type="Marker2D" parent="Anchors"]
 position = Vector2(376, 248)
 
+[node name="grove-gate" type="Marker2D" parent="Anchors"]
+position = Vector2(696, 232)
+
 [node name="Portals" type="Node2D" parent="."]
 
 [node name="to-smithy" type="Marker2D" parent="Portals"]
@@ -2533,7 +2536,7 @@ z_index = 10
 texture = ExtResource("12_portal_hint")
 
 [node name="to-grove" type="Marker2D" parent="Portals"]
-position = Vector2(392, 424)
+position = Vector2(712, 232)
 
 [node name="Hint" type="Sprite2D" parent="Portals/to-grove"]
 modulate = Color(1, 0.85, 0.25, 1)

@@ -11,6 +11,7 @@
     (list "gm" "speed 0")
     (list "gm" "time 10:00")
     (list "place" "village" "village:riverbank")
+    (list "walk" "grove-gate")
     (list "move" "move_right" "grove")
     (list "assert-map" "grove")
     (list "assert-npc" "forester" "watcher")
