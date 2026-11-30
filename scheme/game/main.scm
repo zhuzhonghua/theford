@@ -80,6 +80,7 @@
 (require "game.data.world")
 (require "game.data.types")
 (require "game.data.maps")
+(require "game.data.mod")
 (require "game.mapgen")
 (require "game.data.catalog")
 (require "game.data.dialogue")
@@ -99,6 +100,10 @@
 ; Optional debug module (see gm.scm). Remove this line and the file to ship
 ; without the GM console; nothing else references it.
 (require "game.gm")
+; Optional mod debug module: stub patches, test target and dev probes. Delete
+; this line and mod_debug.scm to ship a build whose patches come only from the
+; LLM. Delete gm.scm too if the GM console is not wanted.
+(require "game.mod_debug")
 ;; Loaded last: the snapshot touches every state module above.
 (require "game.save")
 
@@ -135,6 +140,7 @@
     "game.data.quests"
     "game.data.people"
     "game.data.rules"
+    "game.data.mod"
     "game.data.story"))
 
 (define (reload-modules! mods)

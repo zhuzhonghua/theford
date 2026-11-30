@@ -495,67 +495,18 @@ func _prompt(args: PackedStringArray) -> String:
 		situation = tail if e < 0 else tail.substr(0, e)
 	return "已把完整 prompt 打到控制台。\n%s\n改天气 / 时钟后再输一次，对比这一行" % situation
 
-## Dev-only item injection, so the panel's live refresh can be exercised
-## without walking to a pickup. Goes through Scheme's bag-add! like every
-## other pickup.
-## Mod port (batch 1): install / inspect learned rule patches. A legal patch
-## changes the live rule engine immediately; an illegal one is rejected by the
-## Scheme validator and never reaches the rules.
-func _mod_spawn_target() -> void:
-	var entry: Variant = await Game.call_async("game:catalog-item", ["item:stone"])
-	var tex_path := str(entry[0]) if entry is Array and not entry.is_empty() \
-			else "assets/na/Items/Resource/Rock.png"
-	main.world_sys.spawn_mod_target(tex_path)
-	await Game.call_async("game:mod-register-target", ["demo-stone"])
+## Mod dev commands live in the optional mod_dev.gd next to this file, so a
+## release build can delete scripts/gm/ without losing the production pipeline.
+var _mod_dev: RefCounted = null
 
 func _mod(args: PackedStringArray) -> String:
-	var sub := str(args[0]).to_lower() if args.size() >= 1 else ""
-	match sub:
-		"demo", "bad", "transform", "spawn", "emit":
-			var result: Variant = await Game.call_async("game:mod-install", [sub])
-			if not (result is Array and result.size() >= 3):
-				return "mod 没有返回结果"
-			if bool(result[0]):
-				if sub in ["demo", "transform", "spawn", "emit"]:
-					await _mod_spawn_target()
-					return "已安装 learned 规则（共 %d 条），并临时放了一块试炼石：按 E 看变化" % int(result[2])
-				return "已安装 learned 规则（共 %d 条）" % int(result[2])
-			return "补丁被拒绝：" + "; ".join(PackedStringArray(result[1]))
-		"spawn", "target":
-			if sub == "spawn":
-				var r2: Variant = await Game.call_async("game:mod-install", ["spawn"])
-				if not (r2 is Array and r2.size() >= 3 and bool(r2[0])):
-					return "spawn 补丁被拒：" + str(r2[1])
-			await _mod_spawn_target()
-			return "已临时生成试炼石%s。按 E 看效果。" % (
-					"（含掉矿规则）" if sub == "spawn" else "（无规则）")
-		"clear":
-			var left: Variant = await Game.call_async("game:mod-clear", [])
-			main.world_sys.clear_mod_target()
-			if main.hud_bar != null:
-				main.hud_bar.clear_learned()
-			return "已清空 learned 规则（原有 %d 条），试炼石已移除" % int(left)
-		"rules":
-			var ids: Variant = await Game.call_async("game:mod-rules", [])
-			if ids is Array and not ids.is_empty():
-				return "learned 规则：" + ", ".join(PackedStringArray(ids))
-			return "learned 规则库为空"
-		"mode":
-			if args.size() < 2:
-				var st: Variant = await Game.call_async("game:mod-status", [])
-				return "当前模式：%s，模型：%s" % [str(st[0]), str(st[1])]
-			var m: Variant = await Game.call_async("game:mod-set-mode", [str(args[1]).to_lower()])
-			return "补丁生成模式：" + str(m)
-		"status":
-			var st2: Variant = await Game.call_async("game:mod-status", [])
-			return "模式 %s · 模型 %s · learned %d · 待答 %d" % [
-					str(st2[0]), str(st2[1]), int(st2[2]), int(st2[3])]
-		"gen":
-			var raw: Variant = await Game.call_async("game:mod-raw-propose",
-					["fixture/demo-stone", "demo-stone", "impulse/handle"])
-			return "模型原始输出：" + str(raw)
-		_:
-			return "用法：mod demo | bad | transform | spawn | target | rules | clear | mode | status | gen"
+	if _mod_dev == null:
+		var path := "res://scripts/gm/mod_dev.gd"
+		if not ResourceLoader.exists(path):
+			return "mod 调试模块不可用（发布版不含 scripts/gm/）"
+		_mod_dev = (load(path) as Script).new()
+		_mod_dev.setup(main)
+	return await _mod_dev.handle(args)
 
 func _give(args: PackedStringArray) -> String:
 	if args.is_empty():

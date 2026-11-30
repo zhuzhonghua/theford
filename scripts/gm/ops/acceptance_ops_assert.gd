@@ -67,6 +67,9 @@ const OPS := {
 	"assert-fire": "op_assert_fire",
 	"assert-mod-restore": "op_assert_mod_restore",
 	"assert-learned-banner": "op_assert_learned_banner",
+	"assert-mod-vocab": "op_assert_mod_vocab",
+	"assert-not-mod-vocab": "op_assert_not_mod_vocab",
+	"mod-add-host": "op_mod_add_host",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -222,6 +225,50 @@ func op_assert_mod_rules(step: Array, ctx: Object) -> String:
 ## after installation, without depending on where the player happens to stand.
 ## Dev check for save-time revalidation: one legal + one illegal stored rule
 ## must restore to exactly one learned rule.
+## Assert the mod vocabulary/grammar/prompt contains a string, proving it was
+## generated from data/mod.scm rather than hardcoded in source.
+func op_assert_mod_vocab(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-mod-vocab 需要字段名与文本片段"
+	var vocab: Variant = await Game.call_async("game:debug-mod-vocab", [])
+	if not (vocab is Array):
+		return "没有取到 mod 词表"
+	var field := str(step[1])
+	var needle := str(step[2])
+	var value := ""
+	for pair in vocab:
+		if pair is Array and pair.size() >= 2 and str(pair[0]) == field:
+			value = str(pair[1])
+	# The bridge marshals a Scheme list of symbols as an Array of strings;
+	# str(Array) yields ["fixture/stele", ...], so substring matching works.
+	ctx._current.text = "断言：mod %s 含「%s」" % [field, needle]
+	if not needle in value:
+		return "%s 里没有「%s」" % [field, needle]
+	return ""
+
+func op_assert_not_mod_vocab(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-not-mod-vocab 需要字段名与文本片段"
+	var vocab2: Variant = await Game.call_async("game:debug-mod-vocab", [])
+	if not (vocab2 is Array):
+		return "没有取到 mod 词表"
+	var field2 := str(step[1])
+	var needle2 := str(step[2])
+	var value2 := ""
+	for pair in vocab2:
+		if pair is Array and pair.size() >= 2 and str(pair[0]) == field2:
+			value2 = str(pair[1])
+	ctx._current.text = "断言：mod %s 不含「%s」" % [field2, needle2]
+	if needle2 in value2:
+		return "%s 里仍有「%s」" % [field2, needle2]
+	return ""
+
+func op_mod_add_host(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "mod-add-host 需要类型与情境"
+	var n: Variant = await Game.call_async("game:debug-mod-add-host", [str(step[1]), str(step[2])])
+	return "" if n is int else "mod-add-host 没有返回数量"
+
 func op_assert_learned_banner(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
 		return "assert-learned-banner 需要文本片段"

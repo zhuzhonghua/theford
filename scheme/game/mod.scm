@@ -12,17 +12,19 @@
 
 (require "game.util")
 (require "game.data.types")
+(require "game.data.mod")
 (require "game.rules")
 (require "game.llm")   ; separate sampler/context for patch generation
 
-(define *mod-events*
-  '("act/use" "act/hands" "impulse/handle" "impulse/bite"
-    "threshold/cross" "time/timer"))
-(define *mod-fx* '("leaves" "poof" "splash" "sparkle"))
-(define *mod-impulses* '(strike element handle notify))
+;; Vocabulary lives in data/mod.scm. The sampler grammar and the prompt are
+;; regenerated from it at every rebuild, so adding a host/event/fx is a data
+;; edit only (no source change here).
+(define *mod-events* (mod-data 'events '()))
+(define *mod-fx* (mod-data 'fx '()))
+(define *mod-impulses* (mod-data 'impulses '()))
 (define *mod-roles* '(host actor instrument target))
 (define *mod-conds* '(param fact has type prop same all any not))
-(define *mod-effects* '(log vfx spawn transform emit))
+(define *mod-effects* (mod-data 'effects '()))
 
 (define (mod:string-member? s xs)
   (let loop ((xs xs))
@@ -185,91 +187,15 @@
           (list #t '() (length *learned-rules*)))
         (list #f (cadr result) (length *learned-rules*)))))
 
-;; Two fixed patches let the whole path be exercised before a model exists.
-(define *mod-demo*
-  '(patch
-     (id "mod/demo-stone")
-     (on "impulse/handle")
-     (host fixture/demo-stone)
-     (tree (do
-             (log (text "试炼石泛起水光，像在回应你。"))
-             (vfx (fx "splash"))))))
-
-;; Batch A: a learned rule that actually changes the world — the stone crumbles
-;; into a stump. Transforming the host also gates the patch: the learned rule no
-;; longer matches once the host type changed, so one E press has one effect.
-(define *mod-transform*
-  '(patch
-     (id "mod/stone-crumble")
-     (on "impulse/handle")
-     (host fixture/demo-stone)
-     (tree (do
-             (log (text "试炼石裂开了，露出底下的泥土。"))
-             (transform (into fixture/stump))))))
-
-;; Batch B: the stone drops ore as it crumbles. spawn is paired with transform
-;; so one E press yields at most once; the ore lands beside the stone and the
-;; normal magnet pickup puts it in the bag.
-(define *mod-spawn*
-  '(patch
-     (id "mod/stone-ore")
-     (on "impulse/handle")
-     (host fixture/demo-stone)
-     (tree (do
-             (log (text "试炼石裂开，掉出两块铁矿石。"))
-             (spawn (type item/material/ore) (at host) (count 2))
-             (transform (into fixture/stump))))))
-
-;; Batch C: a learned rule strikes the actor (the player) once as the stone
-;; crumbles. The emit is paired with transform, so one press deals one hit.
-(define *mod-emit*
-  '(patch
-     (id "mod/stone-strike")
-     (on "impulse/handle")
-     (host fixture/demo-stone)
-     (tree (do
-             (log (text "试炼石里钻出一道水刃，擦过了你。"))
-             (emit (impulse strike) (to actor))
-             (transform (into fixture/stump))))))
-
-;; Stub answer for the real stele: deterministic stand-in for the model so the
-;; gameplay path can be verified without depending on a stochastic generation.
-(define *mod-stele*
-  '(patch
-     (id "mod/stele-glow")
-     (on "impulse/handle")
-     (host fixture/stele)
-     (tree (do
-             (log (text "石碑上的字迹微微发亮：渡口的风还在讲旧事。"))
-             (vfx (fx "sparkle"))))))
-
-;; Stub answer for the fog-woods ancient tree.
-(define *mod-ancient*
-  '(patch
-     (id "mod/ancient-mark")
-     (on "impulse/handle")
-     (host fixture/ancient-tree)
-     (tree (do
-             (log (text "古树的刻痕里渗出微光：旧渡口的方向。"))
-             (vfx (fx "leaves"))))))
-
-(define *mod-bad*
-  '(patch
-     (id "mod/bad-op")
-     (on "impulse/handle")
-     (host fixture/demo-stone)
-     (tree (do (destroy)))))
-
 ;; ---- bridge -----------------------------------------------------------------
 
-(define (mod:by-name which)
-  (cond ((string=? which "bad") *mod-bad*)
-        ((string=? which "transform") *mod-transform*)
-        ((string=? which "spawn") *mod-spawn*)
-        ((string=? which "emit") *mod-emit*)
-        (else *mod-demo*)))
+;; Optional debug module can install a thunk here to supply deterministic
+;; stub patches instead of calling the model. Production leaves it #f, so the
+;; shipped game only ever gets patches from the LLM.
+(define *mod-propose-hook* #f)
 
-(define (game:mod-install which) (mod:install (mod:by-name which)))
+(define (game:mod-install patch-data)
+  (mod:install patch-data))
 
 (define (game:mod-clear)
   (set! *learned-rules* '())
@@ -280,24 +206,9 @@
 (define (game:mod-rules)
   (map car *learned-rules*))
 
-(define (game:debug-mod-check which)
-  (mod:validate (mod:by-name which)))
-
-;; The demo target is spawned by Godot only while a patch is installed; the
-;; registry entry is added/removed here so the rule engine sees it like any
-;; other scene entity, without replacing the whole registry.
-(define (game:mod-register-target id)
-  (entity-register! (string->symbol id) 'fixture/demo-stone
-                    '("stone" "readable") '())
-  (length *entities*))
-
-(define (game:mod-unregister-target id)
-  (entity-destroy! (string->symbol id))
-  (length *entities*))
 
 ;; ---- runtime pipeline: undefined event -> proposal -> install -> replay ------
 
-(define *mod-mode* 'model)      ; model | stub-good | stub-bad (dev/test only)
 (define *mod-pending* '())      ; signature -> #t, so one event asks only once
 (define *mod-smpl* #f)
 (define *mod-ctx* #f)
@@ -316,9 +227,7 @@
          (ty (if (and host (entity-get host)) (entity-type host) #f)))
     (if (and (string=? kind "impulse/handle")
              ty
-             (or (eq? ty 'fixture/demo-stone) (eq? ty 'fixture/sign)
-                 (eq? ty 'fixture/stele)
-                 (eq? ty 'fixture/ancient-tree))
+             (mod-host? ty)
              (not (assoc sig *mod-pending*)))
         (list (list "mod-request" (symbol->string ty)
                     (symbol->string host) kind))
@@ -416,16 +325,27 @@
 
 ;; ---- constrained generation of the same s-expression -----------------------
 
-(define *mod-grammar*
+;; ---- generated grammar / prompt --------------------------------------------
+
+;; A quoted | alternation from a list of strings, e.g. "a" | "b".
+(define (mg-quoted-alternation xs)
+  (let loop ((xs xs) (acc ""))
+    (cond ((null? xs) acc)
+          ((string=? acc "")
+           (loop (cdr xs) (string-append "\"" (car xs) "\"")))
+          (else (loop (cdr xs)
+                      (string-append acc " | \"" (car xs) "\""))))))
+
+(define (mg-mod-grammar)
   (string-append
     "root ::= \"(\" sp \"patch\" sp idf sp onf sp hostf sp treef \")\" sp\n"
     "sp ::= [ \\n\\t]+\n"
     "idf ::= \"(\" sp \"id\" sp \"\\\"mod/\" modtail \"\\\"\" sp \")\"\n"
     "modtail ::= [a-z0-9-]+\n"
     "onf ::= \"(\" sp \"on\" sp \"\\\"\" event \"\\\"\" sp \")\"\n"
-    "event ::= \"impulse/handle\" | \"act/use\"\n"
+    "event ::= " (mg-quoted-alternation *mod-events*) "\n"
     "hostf ::= \"(\" sp \"host\" sp hosttype sp \")\"\n"
-    "hosttype ::= \"fixture/demo-stone\" | \"fixture/sign\" | \"fixture/stele\" | \"fixture/ancient-tree\"\n"
+    "hosttype ::= " (mg-quoted-alternation (mod-host-types)) "\n"
     "treef ::= \"(\" sp \"tree\" sp tree sp \")\"\n"
     "tree ::= do | if | \"inherit\"\n"
     "do ::= \"(\" sp \"do\" sp effect+ \")\"\n"
@@ -433,35 +353,73 @@
     "loge ::= \"(\" sp \"log\" sp \"(\" sp \"text\" sp \"\\\"\" text \"\\\"\" sp \")\" sp \")\"\n"
     "vfxe ::= \"(\" sp \"vfx\" sp \"(\" sp \"fx\" sp \"\\\"\" fxname \"\\\"\" sp \")\" sp \")\"\n"
     "transforme ::= \"(\" sp \"transform\" sp \"(\" sp \"into\" sp transformtype sp \")\" sp \")\"\n"
-    "transformtype ::= \"fixture/stump\" | \"fixture/tree\"\n"
+    "transformtype ::= " (mg-quoted-alternation (mod-data 'transform-types '())) "\n"
     "spawne ::= \"(\" sp \"spawn\" sp \"(\" sp \"type\" sp itemtype sp \")\" sp \"(\" sp \"at\" sp \"host\" sp \")\" sp \"(\" sp \"count\" sp [123] sp \")\" sp \")\"\n"
-    "itemtype ::= \"item/material/ore\" | \"item/material/log\" | \"item/material/gel\"\n"
+    "itemtype ::= " (mg-quoted-alternation (mod-data 'spawn-types '())) "\n"
     "emite ::= \"(\" sp \"emit\" sp \"(\" sp \"impulse\" sp \"strike\" sp \")\" sp \"(\" sp \"to\" sp \"actor\" sp \")\" sp \")\"\n"
     "if ::= \"(\" sp \"if\" sp cond sp tree sp tree sp \")\"\n"
     "cond ::= \"(\" sp \"param\" sp [a-z]+ sp \"\\\"\" [a-z]+ \"\\\"\" sp \")\"\n"
     "text ::= [^\\\"]+\n"
-    "fxname ::= \"splash\" | \"leaves\" | \"poof\" | \"sparkle\""))
+    "fxname ::= " (mg-quoted-alternation *mod-fx*)))
 
-(define *mod-prompt-template*
+(define *mod-grammar* (mg-mod-grammar))
+
+;; Render a patch (plain s-expression data) back to one-line source text for
+;; the prompt example. Quoted strings stay quoted; symbols/numbers print plain.
+(define (mg-expr->text x)
+  (cond ((string? x) (string-append "\"" x "\""))
+        ((pair? x)
+         (string-append "(" (mg-join-with-space
+                              (map mg-expr->text
+                                   (let loop ((xs x) (acc '()))
+                                     (if (pair? xs)
+                                         (loop (cdr xs) (cons (car xs) acc))
+                                         (reverse acc))))) ")"))
+        ((symbol? x) (symbol->string x))
+        ((number? x) (number->string x))
+        (else "")))
+
+(define (mg-join-with-space xs)
+  (let loop ((xs xs) (acc ""))
+    (cond ((null? xs) acc)
+          ((string=? acc "") (loop (cdr xs) (car xs)))
+          (else (loop (cdr xs) (string-append acc " " (car xs)))))))
+
+(define (mg-join-lines xs)
+  (let loop ((xs xs) (acc ""))
+    (cond ((null? xs) acc)
+          ((string=? acc "") (loop (cdr xs) (car xs)))
+          (else (loop (cdr xs) (string-append acc "\n" (car xs)))))))
+
+(define (mg-mod-prompt)
   (string-append
     "<|im_start|>system\n你是《渡口》的规则作者。只输出一条 Scheme 规则补丁，"
     "不要解释、不要 markdown、不要 JSON。格式严格如下：\n"
     "(patch (id \"mod/名字\") (on \"事件\") (host 类型) (tree (do 效果 ...)))\n"
-    "宿主只能是：fixture/demo-stone、fixture/sign、fixture/stele 或 fixture/ancient-tree。事件只能是：impulse/handle 或 act/use。\n"
-    "fixture/stele 是村口渡口石碑，字迹模糊，和渡船缆绳被剪的旧事有关。\n"
-    "fixture/ancient-tree 是雾林里的古树，树身刻着旧渡口的记号。\n"
-    "效果可用：(log (text \"台词\"))、(vfx (fx \"特效\"))、(transform (into fixture/stump))。\n"
+    "宿主只能是：" (string-join (mod-host-types) "、") "。事件只能是："
+    (string-join *mod-events* " 或 ") "。\n"
+    (mg-join-lines
+      (map (lambda (h) (string-append h "（" (mod-host-name h) "）："
+                                       (mod-host-scene h)))
+           (mod-host-types)))
+    "\n效果可用：(log (text \"台词\"))、(vfx (fx \"特效\"))、(transform (into fixture/stump))。\n"
     "也可写 (spawn (type item/material/ore) (at host) (count 2))，但 spawn 必须与 transform 同写。\n"
     "也可写 (emit (impulse strike) (to actor)) 打玩家一下，但 emit 也必须与 transform 同写。\n"
-    "特效只能是：splash、leaves、poof、sparkle。台词写一句中文，别超过 30 字。\n"
+    "特效只能是：" (string-join *mod-fx* "、") "。台词写一句中文，别超过 30 字。\n"
     "transform 会把宿主变成另一种东西，用来表现一次性的世界变化。\n"
     "示例：\n"
-    "(patch (id \"mod/stone-glow\") (on \"impulse/handle\") (host fixture/demo-stone) "
-    "(tree (do (log (text \"石头微微发亮\")) (vfx (fx \"splash\")))))\n"
+    (mg-expr->text (mod-data 'example '(patch)))
+    "\n"
     "<|im_end|>\n<|im_start|>user\n{scene}\n为宿主 {type} 的事件 {kind} 写一条补丁<|im_end|>\n"
     "<|im_start|>assistant\n"))
 
+(define *mod-prompt-template* (mg-mod-prompt))
+
 (define (mod:ensure-sampler)
+  ;; Rebuild the grammar and prompt from data each time: a GM `reload` can
+  ;; change data/mod.scm, and the sampler must pick up new hosts/fx/events.
+  (set! *mod-grammar* (mg-mod-grammar))
+  (set! *mod-prompt-template* (mg-mod-prompt))
   (if (not *mod-smpl*)
       (begin
         (set! *mod-ctx* (llm-context-new *model* (list (cons 'n-ctx 2048))))
@@ -471,11 +429,7 @@
                       (cons 'grammar *mod-grammar*)))))))
 
 (define (mod:scene-line type)
-  (cond ((string=? type "fixture/stele")
-         "现在是渡口村，游客在广场东侧的旧石碑前按了 E。石碑字迹模糊，和渡船缆绳被剪的旧事有关。")
-        ((string=? type "fixture/ancient-tree")
-         "现在玩家在雾林小径的一棵古树下按了 E。树身刻着旧渡口的记号，雾气很重。")
-        (else "现在玩家在一块没有作者规则的物件前按了 E。")))
+  (mod-host-scene type))
 
 (define (mod:generate type host kind)
   (mod:ensure-sampler)
@@ -490,19 +444,14 @@
           (lambda (piece) #t)
           (list (cons 'max-tokens 256) (cons 'parse-special #t)))))))
 
-;; Stub modes keep the whole runtime path testable without depending on a
-;; stochastic model; 'model' is the real path used in play.
+;; One undefined event asks the model once. A debug module may install a hook
+;; to return a patch directly (stub); with no hook — the shipped game — the
+;; patch always comes from the LLM via the constrained sampler.
 (define (game:mod-propose type host kind)
   (let* ((sig (mod:signature kind (string->symbol host)))
-         (raw (cond ((eq? *mod-mode* 'stub-good) "")
-                    ((eq? *mod-mode* 'stub-bad) "")
-                    (else (mod:generate type host kind))))
-         (parsed (cond ((eq? *mod-mode* 'stub-good)
-                        (cond ((string=? type "fixture/stele") *mod-stele*)
-                              ((string=? type "fixture/ancient-tree") *mod-ancient*)
-                              (else *mod-demo*)))
-                       ((eq? *mod-mode* 'stub-bad) *mod-bad*)
-                       (else (mod:parse raw)))))
+         (stub (if *mod-propose-hook* (*mod-propose-hook* type host kind) #f))
+         (raw (if stub "" (mod:generate type host kind)))
+         (parsed (if stub stub (mod:parse raw))))
     ;; Remember the signature either way: a rejected proposal must not make
     ;; every subsequent E press ask the model again.
     (set! *mod-pending* (alist-put *mod-pending* sig #t))
@@ -518,30 +467,10 @@
     (fire kind (make-roles id 'player #f id) '())))
 
 (define (game:mod-status)
-  (list (symbol->string *mod-mode*)
+  (list "model"
         (if *use-llm* *model-desc* "")
         (length *learned-rules*)
         (length *mod-pending*)))
-
-(define (game:mod-raw-propose type host kind)
-  (if (eq? *mod-mode* 'model)
-      (mod:generate type host kind)
-      ""))
-
-;; Dev-only: run N constrained generations and report how many parsed and how
-;; many passed the validator. Used to compare the shipped 0.6B with a 1.7B.
-(define (game:mod-eval n)
-  (let loop ((i 0) (valid 0) (parsed 0) (samples '()))
-    (if (>= i n)
-        (list valid parsed (reverse samples))
-        (let* ((raw (mod:generate "fixture/demo-stone" "demo-stone" "impulse/handle"))
-               (p (mod:parse raw))
-               (ok (if p (car (mod:validate p)) #f))
-               (short (substring raw 0 (min 600 (string-length raw)))))
-          (loop (+ i 1)
-                (+ valid (if ok 1 0))
-                (+ parsed (if p 1 0))
-                (cons short samples))))))
 
 ;; ---- save / load: revalidate every stored rule ------------------------------
 
@@ -594,6 +523,4 @@
   (lambda (rows) (mod:restore-rows rows))
   '())
 
-(define (game:mod-restore-test)
-  (mod:restore-rows (list (mod:patch-to-row *mod-demo*)
-                          (mod:patch-to-row *mod-bad*))))
+

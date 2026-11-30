@@ -143,12 +143,6 @@
     (fixture/ancient-tree
       (name = "雾林古树")
       (tags = '("tree" "ancient" "readable")))
-    ;; A deliberately rule-free interactable: the mod console can install a
-    ;; learned rule for it at runtime, so the same E press changes behaviour.
-    (fixture/demo-stone
-      (name = "试炼石")
-      (tags = '("stone" "readable"))
-      (sprite = "item:stone"))
     (fixture/furniture
       (name = "furniture")
       (tags = '("wooden"))

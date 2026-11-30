@@ -364,34 +364,3 @@ func is_walkable(world_pos: Vector2) -> bool:
 func _foot_cell(pos: Vector2) -> Vector2i:
 	return Vector2i(floori(pos.x / TILE), floori((pos.y - 1.0) / TILE))
 
-## Dev-only target for the mod demo: spawned by GM `mod demo`, removed by
-## `mod clear` or a map switch. It is not authored in any .tscn, so a normal
-## game never sees a test object. The sprite comes from the item catalog, the
-## same 16x16 Rock.png the bag uses for stone/ore — no placeholder artwork.
-func spawn_mod_target(texture_path: String) -> void:
-	if main.world == null or main.world.has_node("ModTarget"):
-		return
-	var sprite := Sprite2D.new()
-	sprite.name = "ModTarget"
-	sprite.texture = load("res://" + texture_path)
-	sprite.position = Vector2(408, 264)
-	sprite.add_to_group("interactable")
-	sprite.set_meta("entity_type", "fixture/demo-stone")
-	sprite.set_meta("entity_tags", ["stone", "readable"])
-	sprite.set_meta("entity_props", [["text", "一块普通石头，什么都不会发生。"]])
-	main.world.add_child(sprite)
-	main._entities["demo-stone"] = sprite
-	main._entity_types["demo-stone"] = "fixture/demo-stone"
-	# A dict entry (no Marker2D) is enough for scripted walks and avoids an
-	# "unused Marker2D" warning from the authored-anchor check.
-	main._anchors["demo-stone"] = sprite.position
-
-func clear_mod_target() -> void:
-	if main.world != null:
-		var node: Node = main.world.get_node_or_null("ModTarget")
-		if node != null:
-			node.queue_free()
-	main._entities.erase("demo-stone")
-	main._entity_types.erase("demo-stone")
-	main._anchors.erase("demo-stone")
-	Game.send("game:mod-unregister-target", ["demo-stone"])

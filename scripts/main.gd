@@ -121,6 +121,9 @@ var _verb_hint := ""
 var _effects_polling := false
 var _picked_scene_items := {}  # static pickups already taken, kept across map travel
 var _reloading := false   # ignore a second reload while one is in flight
+## Optional hook installed by scripts/gm/mod_dev.gd: drops its throwaway test
+## object before a map switch. Null in a release build (no scripts/gm/).
+var mod_dev_on_map_switch: Callable = Callable()
 var _last_story_place := ""  # nearest named anchor reported to the story engine
 
 # World and talk panel live in main.tscn; the HUD is built by hud_bar.gd.
