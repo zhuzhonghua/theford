@@ -304,24 +304,34 @@
     (if spec (resolve-operand (cadr spec) params default) default)))
 
 (define (do-emit args roles params)
-  (let ((impulse (arg1 args 'impulse #f))
-        (to (role-value roles (arg1 args 'to #f)))
-        (power (emit-param args params 'power 1)))
+  (let* ((impulse (arg1 args 'impulse #f))
+         (to (role-value roles (arg1 args 'to #f)))
+         (power (emit-param args params 'power 1))
+         (element (emit-param args params 'element 'fire)))
     (when to
       (cond
-        ((eq? impulse 'strike)
+        ;; strike and element both land as a blow through the same hit path,
+        ;; so death / threshold rules keep working. Element adds a cue+log.
+        ((or (eq? impulse 'strike) (eq? impulse 'element))
          (entity-add-hp! to (- power))
          (push-effect "hit" to power (entity-hp to))
-         (when (<= (entity-hp to) 0)
-           (dispatch "threshold/cross"
-                     (make-roles to
-                                 (role-value roles 'actor)
-                                 (role-value roles 'instrument)
-                                 #f)
-                     (list (cons 'name "broken")))))
+         (if (eq? impulse 'element)
+             (begin
+               (push-effect "vfx" to "poof")
+               (push-effect "log" (string-append "一阵"
+                                                 (symbol->string element)
+                                                 "的元素冲击扫过")))))
         (else
          (error (string-append "unknown impulse: "
-                               (symbol->string impulse))))))))
+                               (symbol->string impulse)))))
+      (when (and (entity-get to) (<= (entity-hp to) 0)
+                 (or (eq? impulse 'strike) (eq? impulse 'element)))
+        (dispatch "threshold/cross"
+                  (make-roles to
+                              (role-value roles 'actor)
+                              (role-value roles 'instrument)
+                              #f)
+                  (list (cons 'name "broken")))))))
 
 (define (do-transform args roles)
   (let ((id (role-value roles 'host))

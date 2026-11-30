@@ -7,7 +7,8 @@ const TILE := 16
 const TICK_SECONDS := 0.1
 const PEOPLE_SECONDS := 1.0
 const PICKUP_TYPES := {"ore": "item/material/ore", "log": "item/material/log",
-	"herb": "item/material/herb", "gel": "item/material/gel"}
+	"herb": "item/material/herb", "gel": "item/material/gel",
+	"stone": "item/material/stone"}
 const PICKUP_REACH := 32.0
 const PICKUP_RETRY_MS := 1000
 const GM_PAUSE := 0.8

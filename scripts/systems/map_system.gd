@@ -45,7 +45,7 @@ func enter_portal(portal_id: String) -> void:
 func switch_map(map_id: String, at: String) -> void:
 	# The optional dev module may have spawned a test object; the production
 	# game has no such object, so this hook is simply absent in a release build.
-	if main.mod_dev_on_map_switch != null:
+	if main.mod_dev_on_map_switch.is_valid():
 		main.mod_dev_on_map_switch.call()
 	main._current_map_id = map_id
 	main.weather.refresh_ambience()  # rain is audible outside, muffled indoors

@@ -270,6 +270,19 @@ func _spawn_entity(type_str: String, at_id: String) -> void:
 		else:
 			main.add_child(log)
 		return
+	if type_str == "item/material/stone":
+		# Stone reuses the rock art but joins its own group so the magnet maps
+		# it to item/material/stone, not to ore.
+		var stone := Sprite2D.new()
+		stone.name = "Stone"
+		stone.texture = load("res://assets/na/Items/Resource/Rock.png")
+		stone.position = pos + Vector2(randf_range(-8.0, 8.0), randf_range(0.0, 6.0))
+		stone.add_to_group("stone")
+		if main.world != null:
+			main.world.add_child(stone)
+		else:
+			main.add_child(stone)
+		return
 	var scene := _spawn_scene_for_type(type_str)
 	if scene == null:
 		main.runtime._log_line("[TODO] spawn: no scene for " + type_str)

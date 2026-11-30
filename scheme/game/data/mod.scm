@@ -26,13 +26,16 @@
     (fx = '("splash" "leaves" "poof" "sparkle"))
     ;; impulses an emit may carry
     (impulses = '(strike element handle notify))
+    ;; Elements an `element` impulse may carry (rules.scm do-emit reads it).
+    (elements = '(fire water ice lightning))
     ;; effect ops allowed in a do tree
     (effects = '(log vfx spawn transform emit))
     ;; item types that can be spawned as pickups (effect_system has art)
     (spawn-types = '("item/material/ore" "item/material/log" "item/material/gel"
-                     "item/material/herb"))
+                     "item/material/herb" "item/material/stone"))
     ;; types a transform may turn a host into
-    (transform-types = '("fixture/stump" "fixture/tree"))
+    (transform-types = '("fixture/stump" "fixture/tree"
+                         "fixture/furniture/bed" "fixture/furniture/table"))
     ;; The example patch shown in the prompt, as data. Uses a real landmark so
     ;; the shipped prompt never mentions a test object.
     ;; Schema example only: the placeholder text teaches the shape, it is not

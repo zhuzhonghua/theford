@@ -7,7 +7,8 @@ const TILE := 16
 const OreScene := preload("res://scenes/ore.tscn")
 const HerbScene := preload("res://scenes/herb.tscn")
 const PICKUP_TYPES := {"ore": "item/material/ore", "log": "item/material/log",
-	"herb": "item/material/herb", "gel": "item/material/gel"}
+	"herb": "item/material/herb", "gel": "item/material/gel",
+	"stone": "item/material/stone"}
 const PICKUP_REACH := 32.0
 const PICKUP_RETRY_MS := 1000
 
