@@ -124,11 +124,19 @@ func _handle_mod_request(args: Array) -> void:
 	if reply is Array and reply.size() >= 4:
 		if bool(reply[0]):
 			_log_line("规则已学会：%s（LLM 提议，Scheme 决断）" % str(reply[3]))
+			if main.hud_bar != null:
+				main.hud_bar.show_learned(str(reply[3]), true)
 		else:
 			var errs := ""
 			if reply[1] is Array:
 				errs = ", ".join(PackedStringArray(reply[1]))
 			_log_line("提案被拒：" + errs)
+			if main.hud_bar != null:
+				main.hud_bar.show_learned("校验未通过", false)
+	var fresh: Variant = await Game.call_async("game:mod-rules", [])
+	if main.hud_bar != null and not bool(reply[0] if reply is Array and reply.size() >= 4 else false) \
+			and fresh is Array and fresh.is_empty():
+		main.hud_bar.clear_learned()
 	var replay: Variant = await Game.call_async("game:mod-replay", [kind, host])
 	if replay is Array:
 		Effects.dispatch(replay)

@@ -130,6 +130,19 @@
     (fixture/clue/winch
       (name = "绞盘")
       (tags = '("clue" "rope")))
+    ;; A real authored landmark in the village square. It has no authored rule
+    ;; on purpose: E on it is the first undefined event in normal play, so the
+    ;; player can watch the world learn a rule for it.
+    (fixture/stele
+      (name = "渡口石碑")
+      (tags = '("stone" "readable" "ferry"))
+      (sprite = "item:stone"))
+    ;; A fog-woods landmark on generated maps. Not an obstacle group member,
+    ;; so the entity registry keeps its own type; E reaches it through the
+    ;; interactable group and it has no authored rule.
+    (fixture/ancient-tree
+      (name = "雾林古树")
+      (tags = '("tree" "ancient" "readable")))
     ;; A deliberately rule-free interactable: the mod console can install a
     ;; learned rule for it at runtime, so the same E press changes behaviour.
     (fixture/demo-stone

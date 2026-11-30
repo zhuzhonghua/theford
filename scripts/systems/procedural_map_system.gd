@@ -107,6 +107,8 @@ func build(map_id: String, layout: Variant) -> Node2D:
 			marker.name = str(p[1])
 			marker.position = pos
 			spawn_root.add_child(marker)
+		elif kind == "ancient-tree":
+			_build_ancient_tree(world, str(p[1]), pos)
 		elif kind == "npc":
 			var npc: Sprite2D = npc_scene.instantiate() as Sprite2D
 			npc.name = "NPC_" + str(p[1])
@@ -140,6 +142,26 @@ func _build_tree(world: Node2D, id: String, pos: Vector2) -> void:
 	tree.offset = Vector2(-24, -48)
 	tree.position = pos
 	tree.add_to_group("obstacle")
+	world.add_child(tree)
+
+## A landmark with no authored rule: E on it is an undefined event in normal
+## play. It joins interactable only (never obstacle), so the entity registry
+## keeps its own type instead of treating it as a choppable tree.
+func _build_ancient_tree(world: Node2D, id: String, pos: Vector2) -> void:
+	var tree := Sprite2D.new()
+	tree.name = id
+	tree.texture = load(NATURE_TEX)
+	tree.region_enabled = true
+	tree.region_rect = TREE_REGION
+	tree.centered = false
+	tree.offset = Vector2(-24, -48)
+	tree.scale = Vector2(1.25, 1.25)
+	tree.modulate = Color(0.62, 0.78, 0.66, 1)
+	tree.position = pos
+	tree.add_to_group("interactable")
+	tree.set_meta("entity_type", "fixture/ancient-tree")
+	tree.set_meta("entity_tags", ["tree", "ancient", "readable"])
+	tree.set_meta("entity_props", [["text", "雾林古树：树身上刻着旧渡口的记号。"]])
 	world.add_child(tree)
 
 func _build_sign(world: Node2D, id: String, pos: Vector2, text: String) -> Sprite2D:

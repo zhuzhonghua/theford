@@ -166,6 +166,18 @@
 ;; Portal cells are assigned by declaration order: (w-3, mid) for the first,
 ;; (w-3, mid+3) for the second, then (2, mid+3) ... Their approach anchors sit
 ;; one cell to the left, so walking never ends on a portal cell.
+;; One ancient tree per generated map, at a fixed off-corridor cell when open.
+;; It is the real-world "undefined event" target on new maps: no authored rule.
+(define (mg-ancient-prop rows w h mid st reserved)
+  (let* ((x (+ 4 (quotient w 4)))
+         (y (+ mid 4))
+         (c (if (mg-open rows x y)
+                (list x y st)
+                (mg-pick-cell rows w h mid st reserved))))
+    (if c
+        (list "ancient-tree" "ancient-tree" (car c) (cadr c))
+        '())))
+
 (define (mg-portal-cells w mid n)
   (let loop ((i 0) (acc '()))
     (if (>= i n)
@@ -232,8 +244,10 @@
          (rows (mg-clear-cells (car carved)
                                (cons watch-cell (append portal-cells gate-cells)) w))
          (sign-text (table-ref m 'sign-text "林间木牌：雾里有渡船的旧缆绳痕迹。"))
+         (ancient (mg-ancient-prop rows w h mid (cdr carved) reserved))
          (props (append (mg-props rows w h mid (cdr carved) sign-text reserved)
-                        (mg-npc-props m rows w h mid (cdr carved) reserved)))
+                        (mg-npc-props m rows w h mid (cdr carved) reserved)
+                        (if (null? ancient) '() (list ancient))))
          (npc-anchors (if (null? (table-ref m 'npcs '()))
                           '()
                           (list (list "watcher" center-x (- mid 2))
@@ -243,13 +257,17 @@
          (sign-prop (mg-named-prop props "sign"))
          (sign-anchors (if sign-prop
                            (list (list "sign" (caddr sign-prop) (cadddr sign-prop)))
-                           '())))
+                           '()))
+         (ancient-anchors (if (null? ancient)
+                              '()
+                              (list (list "ancient-tree" (caddr ancient) (cadddr ancient))))))
     (list rows
           (append (list (list "entry" entry-x mid)
                         (list "center" center-x mid)
                         (list "exit" exit-x mid))
                   npc-anchors
                   sign-anchors
+                  ancient-anchors
                   (mg-gate-anchors portal-cells))
           (mg-portal-rows portals portal-cells)
           props)))

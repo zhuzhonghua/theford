@@ -66,6 +66,7 @@ const OPS := {
 	"assert-mod-rules": "op_assert_mod_rules",
 	"assert-fire": "op_assert_fire",
 	"assert-mod-restore": "op_assert_mod_restore",
+	"assert-learned-banner": "op_assert_learned_banner",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -221,6 +222,17 @@ func op_assert_mod_rules(step: Array, ctx: Object) -> String:
 ## after installation, without depending on where the player happens to stand.
 ## Dev check for save-time revalidation: one legal + one illegal stored rule
 ## must restore to exactly one learned rule.
+func op_assert_learned_banner(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-learned-banner 需要文本片段"
+	if ctx.main.hud_bar == null or not ctx.main.hud_bar.learned_visible():
+		return "学会规则横幅没有显示"
+	var needle := str(step[1])
+	ctx._current.text = "断言：横幅含 " + needle
+	if not needle in ctx.main.hud_bar.learned_text():
+		return "横幅里没有「%s」：%s" % [needle, ctx.main.hud_bar.learned_text()]
+	return ""
+
 func op_assert_mod_restore(step: Array, ctx: Object) -> String:
 	var want_keep := int(step[1]) if step.size() >= 2 else 1
 	var want_drop := int(step[2]) if step.size() >= 3 else 1

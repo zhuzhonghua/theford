@@ -532,6 +532,8 @@ func _mod(args: PackedStringArray) -> String:
 		"clear":
 			var left: Variant = await Game.call_async("game:mod-clear", [])
 			main.world_sys.clear_mod_target()
+			if main.hud_bar != null:
+				main.hud_bar.clear_learned()
 			return "已清空 learned 规则（原有 %d 条），试炼石已移除" % int(left)
 		"rules":
 			var ids: Variant = await Game.call_async("game:mod-rules", [])

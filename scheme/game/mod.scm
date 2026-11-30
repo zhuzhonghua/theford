@@ -232,6 +232,27 @@
              (emit (impulse strike) (to actor))
              (transform (into fixture/stump))))))
 
+;; Stub answer for the real stele: deterministic stand-in for the model so the
+;; gameplay path can be verified without depending on a stochastic generation.
+(define *mod-stele*
+  '(patch
+     (id "mod/stele-glow")
+     (on "impulse/handle")
+     (host fixture/stele)
+     (tree (do
+             (log (text "石碑上的字迹微微发亮：渡口的风还在讲旧事。"))
+             (vfx (fx "sparkle"))))))
+
+;; Stub answer for the fog-woods ancient tree.
+(define *mod-ancient*
+  '(patch
+     (id "mod/ancient-mark")
+     (on "impulse/handle")
+     (host fixture/ancient-tree)
+     (tree (do
+             (log (text "古树的刻痕里渗出微光：旧渡口的方向。"))
+             (vfx (fx "leaves"))))))
+
 (define *mod-bad*
   '(patch
      (id "mod/bad-op")
@@ -295,7 +316,9 @@
          (ty (if (and host (entity-get host)) (entity-type host) #f)))
     (if (and (string=? kind "impulse/handle")
              ty
-             (or (eq? ty 'fixture/demo-stone) (eq? ty 'fixture/sign))
+             (or (eq? ty 'fixture/demo-stone) (eq? ty 'fixture/sign)
+                 (eq? ty 'fixture/stele)
+                 (eq? ty 'fixture/ancient-tree))
              (not (assoc sig *mod-pending*)))
         (list (list "mod-request" (symbol->string ty)
                     (symbol->string host) kind))
@@ -402,7 +425,7 @@
     "onf ::= \"(\" sp \"on\" sp \"\\\"\" event \"\\\"\" sp \")\"\n"
     "event ::= \"impulse/handle\" | \"act/use\"\n"
     "hostf ::= \"(\" sp \"host\" sp hosttype sp \")\"\n"
-    "hosttype ::= \"fixture/demo-stone\" | \"fixture/sign\"\n"
+    "hosttype ::= \"fixture/demo-stone\" | \"fixture/sign\" | \"fixture/stele\" | \"fixture/ancient-tree\"\n"
     "treef ::= \"(\" sp \"tree\" sp tree sp \")\"\n"
     "tree ::= do | if | \"inherit\"\n"
     "do ::= \"(\" sp \"do\" sp effect+ \")\"\n"
@@ -424,7 +447,9 @@
     "<|im_start|>system\n你是《渡口》的规则作者。只输出一条 Scheme 规则补丁，"
     "不要解释、不要 markdown、不要 JSON。格式严格如下：\n"
     "(patch (id \"mod/名字\") (on \"事件\") (host 类型) (tree (do 效果 ...)))\n"
-    "宿主只能是：fixture/demo-stone 或 fixture/sign。事件只能是：impulse/handle 或 act/use。\n"
+    "宿主只能是：fixture/demo-stone、fixture/sign、fixture/stele 或 fixture/ancient-tree。事件只能是：impulse/handle 或 act/use。\n"
+    "fixture/stele 是村口渡口石碑，字迹模糊，和渡船缆绳被剪的旧事有关。\n"
+    "fixture/ancient-tree 是雾林里的古树，树身刻着旧渡口的记号。\n"
     "效果可用：(log (text \"台词\"))、(vfx (fx \"特效\"))、(transform (into fixture/stump))。\n"
     "也可写 (spawn (type item/material/ore) (at host) (count 2))，但 spawn 必须与 transform 同写。\n"
     "也可写 (emit (impulse strike) (to actor)) 打玩家一下，但 emit 也必须与 transform 同写。\n"
@@ -433,7 +458,7 @@
     "示例：\n"
     "(patch (id \"mod/stone-glow\") (on \"impulse/handle\") (host fixture/demo-stone) "
     "(tree (do (log (text \"石头微微发亮\")) (vfx (fx \"splash\")))))\n"
-    "<|im_end|>\n<|im_start|>user\n为宿主 {type} 的事件 {kind} 写一条补丁<|im_end|>\n"
+    "<|im_end|>\n<|im_start|>user\n{scene}\n为宿主 {type} 的事件 {kind} 写一条补丁<|im_end|>\n"
     "<|im_start|>assistant\n"))
 
 (define (mod:ensure-sampler)
@@ -445,12 +470,20 @@
                 (list (cons 'temp 0.2) (cons 'top-k 10) (cons 'top-p 0.9)
                       (cons 'grammar *mod-grammar*)))))))
 
+(define (mod:scene-line type)
+  (cond ((string=? type "fixture/stele")
+         "现在是渡口村，游客在广场东侧的旧石碑前按了 E。石碑字迹模糊，和渡船缆绳被剪的旧事有关。")
+        ((string=? type "fixture/ancient-tree")
+         "现在玩家在雾林小径的一棵古树下按了 E。树身刻着旧渡口的记号，雾气很重。")
+        (else "现在玩家在一块没有作者规则的物件前按了 E。")))
+
 (define (mod:generate type host kind)
   (mod:ensure-sampler)
   (llm-reset *mod-ctx*)
   (llm-sampler-reset *mod-smpl*)
   (let ((prompt (string-fill *mod-prompt-template*
-                             (list (cons "{type}" type) (cons "{kind}" kind)))))
+                             (list (cons "{type}" type) (cons "{kind}" kind)
+                                   (cons "{scene}" (mod:scene-line type))))))
     (string-trim
       (strip-special
         (llm-generate *mod-ctx* *mod-smpl* prompt
@@ -464,7 +497,10 @@
          (raw (cond ((eq? *mod-mode* 'stub-good) "")
                     ((eq? *mod-mode* 'stub-bad) "")
                     (else (mod:generate type host kind))))
-         (parsed (cond ((eq? *mod-mode* 'stub-good) *mod-demo*)
+         (parsed (cond ((eq? *mod-mode* 'stub-good)
+                        (cond ((string=? type "fixture/stele") *mod-stele*)
+                              ((string=? type "fixture/ancient-tree") *mod-ancient*)
+                              (else *mod-demo*)))
                        ((eq? *mod-mode* 'stub-bad) *mod-bad*)
                        (else (mod:parse raw)))))
     ;; Remember the signature either way: a rejected proposal must not make

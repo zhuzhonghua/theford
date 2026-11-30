@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://scenes/slime.tscn" id="14_slime"]
 [ext_resource type="PackedScene" path="res://scenes/herb.tscn" id="15_herb"]
 [ext_resource type="Texture2D" path="res://assets/na/Actor/Character/Villager3/SpriteSheet.png" id="16_axun"]
+[ext_resource type="Texture2D" path="res://assets/na/Items/Resource/Rock.png" id="17_stele"]
 
 [node name="World" type="Node2D" unique_id=1932246936]
 y_sort_enabled = true
@@ -2456,6 +2457,18 @@ metadata/entity_type = "fixture/sign"
 metadata/entity_tags = ["wooden", "readable"]
 metadata/entity_props = [["text", "村口木牌：往北是铁匠铺，河边滩上有矿石。字迹被雨水洗得发白。"]]
 
+[node name="FerryStele" type="Sprite2D" parent="." groups=["interactable"]]
+position = Vector2(440, 216)
+texture = ExtResource("17_stele")
+centered = true
+offset = Vector2(0, 8)
+scale = Vector2(2.0, 2.0)
+modulate = Color(0.86, 0.82, 0.74, 1)
+metadata/entity_id = "ferry-stele"
+metadata/entity_type = "fixture/stele"
+metadata/entity_tags = ["stone", "readable", "ferry"]
+metadata/entity_props = [["text", "渡口石碑：字迹被雨水洗得看不清了。"]]
+
 [node name="Anchors" type="Node2D" parent="."]
 
 [node name="smithy-door" type="Marker2D" parent="Anchors"]
@@ -2523,6 +2536,9 @@ position = Vector2(376, 248)
 
 [node name="grove-gate" type="Marker2D" parent="Anchors"]
 position = Vector2(696, 232)
+
+[node name="ferry-stele" type="Marker2D" parent="Anchors"]
+position = Vector2(424, 216)
 
 [node name="Portals" type="Node2D" parent="."]
 

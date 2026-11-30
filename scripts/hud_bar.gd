@@ -25,6 +25,10 @@ var _objective_folded := false
 var _vitals: Label
 var _hint: Label
 var _messages: VBoxContainer
+var _learned: PanelContainer
+var _learned_label: Label
+var _learned_ts := -1
+var _learned_persistent := false
 
 func setup(font: Font, main_node: Node) -> void:
 	_font = font
@@ -38,6 +42,36 @@ func setup(font: Font, main_node: Node) -> void:
 
 func _on_bridge_ready(_llm: bool) -> void:
 	refresh()
+
+## Show the "a rule was learned" moment in the world, not just in the log.
+## A learned rule stays until the next interaction (it is world state, not a
+## flash message); a rejected proposal fades like a normal toast.
+func show_learned(rule_id: String, ok: bool) -> void:
+	if _learned == null:
+		return
+	_learned_label.text = ("📖 学会新规则：" if ok else "✕ 提案被拒：") + rule_id
+	_learned_label.modulate = Color(1, 0.94, 0.78) if ok else Color(1, 0.65, 0.55)
+	_learned.visible = true
+	_learned_ts = Time.get_ticks_msec()
+	_learned_persistent = ok
+	if not ok:
+		_call_delayed(_hide_learned.bind(_learned_ts), 5.0)
+
+func clear_learned() -> void:
+	_learned_persistent = false
+	_learned_ts = -1
+	if is_instance_valid(_learned):
+		_learned.visible = false
+
+func _hide_learned(ts: int) -> void:
+	if ts == _learned_ts and not _learned_persistent and is_instance_valid(_learned):
+		_learned.visible = false
+
+func learned_text() -> String:
+	return _learned_label.text if _learned_label != null else ""
+
+func learned_visible() -> bool:
+	return _learned != null and _learned.visible
 
 func set_hint(text: String) -> void:
 	if _hint != null:
@@ -197,6 +231,22 @@ func _build() -> void:
 	right.offset_right = -12; right.offset_bottom = 160
 	right.add_theme_constant_override("separation", 6)
 	root.add_child(right)
+
+	# Top-centre: a learned-rule banner. A rule learned from the LLM is an
+	# event in the world, so it deserves its own visible moment instead of
+	# being buried in the message stack.
+	_learned = PanelContainer.new()
+	_learned.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1)))
+	_learned.anchor_left = 0.5; _learned.anchor_top = 0.0
+	_learned.anchor_right = 0.5; _learned.anchor_bottom = 0.0
+	_learned.offset_left = -190; _learned.offset_top = 12
+	_learned.offset_right = 190; _learned.offset_bottom = 52
+	_learned.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_learned.visible = false
+	_learned_label = U.label(_font, "", 15, U.PAPER_LIGHT)
+	_learned.add_child(_learned_label)
+	root.add_child(_learned)
+
 	var clock_box := PanelContainer.new()
 	clock_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1)))
 	right.add_child(clock_box)

@@ -33,7 +33,7 @@
                    "inn" "inn-yard" "riverbank" "village-square"
                    "smith-home" "apothecary-home" "innkeeper-home" "smithy-door"
                    "river-mud" "rope-end" "winch" "axun-stand" "axun-spot"
-                   "ore-1" "ore-2" "ore-3" "grove-gate"))
+                   "ore-1" "ore-2" "ore-3" "grove-gate" "ferry-stele"))
       (portals = (list
                    (table (id = 'to-smithy) (to = 'smithy)
                           (at = "smithy:door") (label = "铁匠铺"))
@@ -63,7 +63,7 @@
       (height = 20)
       (sign-text = "林间木牌：雾里有渡船的旧缆绳痕迹，往东能回渡口村。")
       (anchors = '("entry" "center" "exit" "watcher" "watcher-near" "sign"
-                   "gate-1" "ore-1" "ore-2"))
+                   "gate-1" "ore-1" "ore-2" "ancient-tree"))
       (portals = (list
                    (table (id = 'to-village) (to = 'village)
                           (at = "village:riverbank") (label = "渡口村"))
@@ -81,7 +81,7 @@
       (width = 24)
       (height = 16)
       (sign-text = "空地木牌：雾散时能看到河对岸的集市灯火。")
-      (anchors = '("entry" "center" "exit" "sign" "ore-1" "ore-2"))
+      (anchors = '("entry" "center" "exit" "sign" "ore-1" "ore-2" "ancient-tree"))
       (portals = (list
                    (table (id = 'to-grove) (to = 'grove)
                           (at = "grove:exit") (label = "雾林小径"))))
