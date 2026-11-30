@@ -72,6 +72,7 @@ const OPS := {
 	"assert-mod-prompt": "op_assert_mod_prompt",
 	"assert-mod-sandbox": "op_assert_mod_sandbox",
 	"assert-mod-sandbox-demo": "op_assert_mod_sandbox_demo",
+	"assert-mod-attempts": "op_assert_mod_attempts",
 	"mod-add-host": "op_mod_add_host",
 }
 
@@ -251,6 +252,15 @@ func op_assert_mod_vocab(step: Array, ctx: Object) -> String:
 
 ## Assert the real scene snapshot and authored rules reached the mod prompt.
 ## step: [op, host-type, host-id, kind, fragment]
+func op_assert_mod_attempts(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-mod-attempts 需要次数"
+	var got: Variant = await Game.call_async("game:debug-mod-attempts", [])
+	ctx._current.text = "断言：上次提议尝试 %d 次" % int(got)
+	if int(got) != int(step[1]):
+		return "期望 %d 次，实际 %s" % [int(step[1]), str(got)]
+	return ""
+
 func op_assert_mod_sandbox_demo(step: Array, ctx: Object) -> String:
 	var result: Variant = await Game.call_async("game:debug-mod-sandbox-demo", [])
 	ctx._current.text = "沙箱 demo=" + str(result)

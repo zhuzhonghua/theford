@@ -483,7 +483,7 @@
     "transform 会把宿主变成另一种东西，用来表现一次性的世界变化。\n"
     "示例：\n"
     (mg-expr->text (mod-data 'example '(patch)))
-    "\n"
+    "\n{retry}"
     "<|im_end|>\n<|im_start|>user\n{scene}\n为宿主 {type} 的事件 {kind} 写一条补丁<|im_end|>\n"
     "<|im_start|>assistant\n"))
 
@@ -526,33 +526,62 @@
                 (string-append (mod:scene-line type) " "
                                (mod:situation-line host kind scenario))))))
 
-(define (mod:generate type host kind scenario)
+(define (mod:generate type host kind scenario retry-text)
   (mod:ensure-sampler)
   (llm-reset *mod-ctx*)
   (llm-sampler-reset *mod-smpl*)
-  (string-trim
-    (strip-special
-      (llm-generate *mod-ctx* *mod-smpl* (mod:build-prompt type host kind scenario)
-        (lambda (piece) #t)
-        (list (cons 'max-tokens 256) (cons 'parse-special #t))))))
+  (let ((prompt (string-fill *mod-prompt-template*
+                  (list (cons "{type}" type) (cons "{kind}" kind)
+                        (cons "{scene}"
+                              (string-append (mod:scene-line type) " "
+                                             (mod:situation-line host kind scenario)))
+                        (cons "{retry}" retry-text)))))
+    (string-trim
+      (strip-special
+        (llm-generate *mod-ctx* *mod-smpl* prompt
+          (lambda (piece) #t)
+          (list (cons 'max-tokens 256) (cons 'parse-special #t)))))))
 
-;; One undefined event asks the model once. A debug module may install a hook
-;; to return a patch directly (stub); with no hook — the shipped game — the
-;; patch always comes from the LLM via the constrained sampler.
-(define (game:mod-propose type host kind scenario)
-  (let* ((sig (mod:signature kind (string->symbol host)))
-         (stub (if *mod-propose-hook* (*mod-propose-hook* type host kind) #f))
-         (raw (if stub "" (mod:generate type host kind scenario)))
+;; One propose attempt: generate (or ask the test hook), parse, validate+sandbox.
+;; Returns (ok errors raw patch-id). Errors feed the next attempt's prompt.
+(define (mod:attempt type host kind scenario retry-text)
+  (let* ((stub (if *mod-propose-hook* (*mod-propose-hook* type host kind retry-text) #f))
+         (raw (if stub "" (mod:generate type host kind scenario retry-text)))
          (parsed (if stub stub (mod:parse raw))))
-    ;; Remember the signature either way: a rejected proposal must not make
-    ;; every subsequent E press ask the model again.
-    (set! *mod-pending* (alist-put *mod-pending* sig #t))
     (if (not parsed)
-        (list #f (list "模型输出无法解析") raw "")
+        (list #f '("模型输出无法解析") raw "")
         (let ((result (mod:install parsed)))
           (if (car result)
               (list #t '() raw (mod-arg (cdr parsed) 'id))
               (list #f (cadr result) raw ""))))))
+
+;; Validation/sandbox errors are handed back to the model with its last output,
+;; up to *mod-max-attempts* total tries. The debug hook sees the same retry text,
+;; so the whole loop is testable without a model.
+(define *mod-max-attempts* 3)
+(define *mod-last-attempts* 0)
+
+(define (mod:retry-text raw errors)
+  (if (string=? raw "")
+      (string-append "\n上次提案未通过校验：" (string-join errors "；") "。请重写。\n")
+      (string-append "\n上次输出：" raw "\n未通过校验：" (string-join errors "；")
+                     "。只输出修正后的补丁。\n")))
+
+(define (game:mod-propose type host kind scenario)
+  (let ((sig (mod:signature kind (string->symbol host))))
+    (let loop ((i 1) (retry "") (last #f))
+      (let ((result (mod:attempt type host kind scenario retry)))
+        (if (or (car result) (>= i *mod-max-attempts*))
+            ;; Remember the signature either way: a rejected proposal must not
+            ;; make every subsequent E press ask the model again.
+            (begin
+              (set! *mod-pending* (alist-put *mod-pending* sig #t))
+              (set! *mod-last-attempts* i)
+              (list (car result) (cadr result) (caddr result)
+                    (cadddr result) i))
+            (loop (+ i 1)
+                  (mod:retry-text (caddr result) (cadr result))
+                  result))))))
 
 (define (game:mod-replay kind host)
   (let ((id (string->symbol host)))

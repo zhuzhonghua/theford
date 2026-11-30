@@ -93,13 +93,18 @@
 (define (game:mod-install-named which)
   (game:mod-install (mod:by-name which)))
 
+;; Stub modes: stub-good / stub-bad always answer the same; stub-retry returns
+;; a broken patch first and a good one once it sees the retry text, so the
+;; retry loop can be verified deterministically without the model.
 (set! *mod-propose-hook*
-      (lambda (type host kind)
+      (lambda (type host kind retry-text)
         (cond ((eq? *mod-mode* 'stub-good)
                (cond ((string=? type "fixture/stele") *mod-stele*)
                      ((string=? type "fixture/ancient-tree") *mod-ancient*)
                      (else *mod-demo*)))
               ((eq? *mod-mode* 'stub-bad) *mod-bad*)
+              ((eq? *mod-mode* 'stub-retry)
+               (if (string=? retry-text "") *mod-bad* *mod-demo*))
               (else #f))))
 
 ;; ---- dev target registration (the test object Godot spawns) -----------------
@@ -140,6 +145,8 @@
 
 (define (game:debug-mod-sandbox-demo)
   (mod:sandbox *mod-demo*))
+
+(define (game:debug-mod-attempts) *mod-last-attempts*)
 
 (define (game:debug-mod-prompt type host kind scenario)
   (mod:build-prompt type host kind scenario))
