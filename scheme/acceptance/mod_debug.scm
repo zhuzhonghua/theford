@@ -152,6 +152,24 @@
 (define (game:debug-mod-occupied-leaf)
   (mod:validate *mod-occupied-leaf*))
 
+;; Patches carrying their own expectation: one correct, one wrong. install()
+;; replays in the sandbox and enforces the expectation.
+(define *mod-tested-good*
+  '(patch (id "mod/tested-good") (on "impulse/handle") (host fixture/stele)
+          (tree (do (log (text "[STUB] 测试通过")) (vfx (fx "sparkle"))))
+          (test (expect "log" 1) (expect "vfx" 1))))
+
+(define *mod-tested-bad*
+  '(patch (id "mod/tested-bad") (on "impulse/handle") (host fixture/stele)
+          (tree (do (log (text "[STUB] 测试失败"))))
+          (test (expect "log" 2))))
+
+(define (game:debug-mod-test-good)
+  (mod:install *mod-tested-good*))
+
+(define (game:debug-mod-test-bad)
+  (mod:install *mod-tested-bad*))
+
 (define (game:debug-mod-sandbox-demo)
   (mod:sandbox *mod-demo*))
 

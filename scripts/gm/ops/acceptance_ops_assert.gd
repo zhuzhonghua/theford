@@ -74,6 +74,7 @@ const OPS := {
 	"assert-mod-sandbox-demo": "op_assert_mod_sandbox_demo",
 	"assert-mod-attempts": "op_assert_mod_attempts",
 	"assert-mod-leaf": "op_assert_mod_leaf",
+	"assert-mod-test": "op_assert_mod_test",
 	"mod-add-host": "op_mod_add_host",
 }
 
@@ -253,6 +254,19 @@ func op_assert_mod_vocab(step: Array, ctx: Object) -> String:
 
 ## Assert the real scene snapshot and authored rules reached the mod prompt.
 ## step: [op, host-type, host-id, kind, fragment]
+func op_assert_mod_test(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-mod-test 需要 good|bad"
+	var good := str(step[1]) == "good"
+	var result: Variant = await Game.call_async(
+			"game:debug-mod-test-good" if good else "game:debug-mod-test-bad", [])
+	if not (result is Array and result.size() >= 3):
+		return "自带测试没有返回结果"
+	ctx._current.text = "断言：%s 自带测试 %s" % [step[1], "通过" if good else "失败"]
+	if bool(result[0]) != good:
+		return "期望 %s，实际 %s（%s）" % [good, result[0], str(result[1])]
+	return ""
+
 func op_assert_mod_leaf(step: Array, ctx: Object) -> String:
 	var result: Variant = await Game.call_async("game:debug-mod-occupied-leaf", [])
 	if not (result is Array and result.size() >= 2):

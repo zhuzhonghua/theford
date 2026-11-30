@@ -244,7 +244,7 @@
     (set! *pending-effects* '())
     (set! *depth* 0)
     (rebuild-rules!)
-    (let replay ((i 0) (counts '()) (endless #f))
+    (let replay ((i 0) (counts '()) (endless #f) (first-effects '()))
       (if (or endless (>= i 8))
           (begin
             (set! *entities* bak-entities)
@@ -256,14 +256,63 @@
             (set! *depth* bak-depth)
             (rebuild-rules!)
             (if endless
-                (list #f (list "沙箱重放：事件可无限产出，补丁被拒") counts)
-                (list #t '() counts)))
+                (list #f (list "沙箱重放：事件可无限产出，补丁被拒") counts first-effects)
+                (list #t '() counts first-effects)))
           (let* ((fx (fire kind (make-roles fake-host 'player #f fake-host) '()))
                  (n (mod:count-productive fx)))
             ;; Replays 2..8 must not keep producing: a cost was paid on the
             ;; first press (normally a transform), so later presses are silent.
             (replay (+ i 1) (cons n counts)
-                    (and (>= i 1) (> n 0))))))))
+                    (and (>= i 1) (> n 0))
+                    (if (= i 0) fx first-effects)))))))
+
+;; ---- patch self-tests -------------------------------------------------------
+;;
+;; A patch may carry one optional test row:
+;;   (test (expect "log" 1) (expect "vfx" 1))
+;; The validator replays the patch in the sandbox and checks that each named
+;; effect appears the expected number of times. Tests are OPTIONAL — the model
+;; is not required to emit them (that would lengthen its constrained output and
+;; hurt success rate); authored/dev patches can carry them to prove behaviour.
+
+(define (mod:effect-count effects kind)
+  (let loop ((es effects) (n 0))
+    (cond ((null? es) n)
+          ((and (pair? (car es)) (equal? (car (car es)) kind))
+           (loop (cdr es) (+ n 1)))
+          (else (loop (cdr es) n)))))
+
+(define (mod:test-errors p sandbox-result)
+  (let* ((hit (assq 'test (cdr p)))
+         (test (if hit hit #f)))
+    (if (not test)
+        '()
+        (let ((effects (if (and (list? sandbox-result)
+                                (>= (length sandbox-result) 4))
+                           (cadddr sandbox-result)
+                           '())))
+          (let loop ((es (cdr test)) (errs '()))
+            (cond ((null? es) errs)
+                  ((not (and (pair? (car es))
+                             (eq? (car (car es)) 'expect)
+                             (= (length (car es)) 3)))
+                   (loop (cdr es)
+                         (cons "test 只支持 (expect 效果名 数量)" errs)))
+                  (else
+                   (let* ((spec (car es))
+                          (kind (cadr spec))
+                          (want (caddr spec))
+                          (have (if (string? kind)
+                                    (mod:effect-count effects kind)
+                                    0)))
+                     (loop (cdr es)
+                           (if (and (string? kind) (number? want) (= have want))
+                               errs
+                               (cons (string-append "test 期望 " kind " x"
+                                                    (number->string want)
+                                                    "，实际 x"
+                                                    (number->string have))
+                                     errs)))))))))))
 
 ;; ---- learned library --------------------------------------------------------
 
@@ -279,18 +328,21 @@
         (let ((sandbox (mod:sandbox p)))
           (if (not (car sandbox))
               (list #f (cadr sandbox) (length *learned-rules*))
-              (let* ((fields (cdr p))
-                     ;; rules.scm expects host to be a selector table, not a
-                     ;; bare symbol; build the authored data shape.
-                     (sel (make-hash-table))
-                     (host-type (mod-arg fields 'host)))
-                (hash-table-set! sel 'type host-type)
-                (set! *learned-rules*
-                      (cons (list (mod-arg fields 'id) (mod-arg fields 'on)
-                                  sel (mod-arg fields 'tree))
-                            (mod:drop-id (mod-arg fields 'id) *learned-rules*)))
-                (rebuild-rules!)
-                (list #t '() (length *learned-rules*))))))))
+              (let ((test-errs (mod:test-errors p sandbox)))
+                (if (not (null? test-errs))
+                    (list #f test-errs (length *learned-rules*))
+                    (let* ((fields (cdr p))
+                           ;; rules.scm expects a selector table, not a bare
+                           ;; symbol; build the authored data shape.
+                           (sel (make-hash-table))
+                           (host-type (mod-arg fields 'host)))
+                      (hash-table-set! sel 'type host-type)
+                      (set! *learned-rules*
+                            (cons (list (mod-arg fields 'id) (mod-arg fields 'on)
+                                        sel (mod-arg fields 'tree))
+                                  (mod:drop-id (mod-arg fields 'id) *learned-rules*)))
+                      (rebuild-rules!)
+                      (list #t '() (length *learned-rules*))))))))))
 
 ;; ---- bridge -----------------------------------------------------------------
 
