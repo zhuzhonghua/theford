@@ -143,6 +143,15 @@
 (define (game:debug-mod-endless)
   (mod:sandbox *mod-endless*))
 
+;; A patch aimed at an already-answered leaf: sign + impulse/handle is exactly
+;; the authored fixture/sign-read rule. The open-leaf guard must reject it.
+(define *mod-occupied-leaf*
+  '(patch (id "mod/occupied") (on "impulse/handle") (host fixture/sign)
+          (tree (do (log (text "[STUB] 覆盖作者规则"))))))
+
+(define (game:debug-mod-occupied-leaf)
+  (mod:validate *mod-occupied-leaf*))
+
 (define (game:debug-mod-sandbox-demo)
   (mod:sandbox *mod-demo*))
 

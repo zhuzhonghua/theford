@@ -73,6 +73,7 @@ const OPS := {
 	"assert-mod-sandbox": "op_assert_mod_sandbox",
 	"assert-mod-sandbox-demo": "op_assert_mod_sandbox_demo",
 	"assert-mod-attempts": "op_assert_mod_attempts",
+	"assert-mod-leaf": "op_assert_mod_leaf",
 	"mod-add-host": "op_mod_add_host",
 }
 
@@ -252,6 +253,15 @@ func op_assert_mod_vocab(step: Array, ctx: Object) -> String:
 
 ## Assert the real scene snapshot and authored rules reached the mod prompt.
 ## step: [op, host-type, host-id, kind, fragment]
+func op_assert_mod_leaf(step: Array, ctx: Object) -> String:
+	var result: Variant = await Game.call_async("game:debug-mod-occupied-leaf", [])
+	if not (result is Array and result.size() >= 2):
+		return "开放叶校验没有返回结果"
+	ctx._current.text = "断言：占据作者规则叶的补丁被拒"
+	if bool(result[0]):
+		return "补丁应被拒但通过了：" + str(result[1])
+	return ""
+
 func op_assert_mod_attempts(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
 		return "assert-mod-attempts 需要次数"

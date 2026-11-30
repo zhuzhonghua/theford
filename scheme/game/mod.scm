@@ -144,6 +144,36 @@
          (apply append (map (lambda (e) (mod:effect-errors e host)) effects)))))
     (else (list "未知树节点"))))
 
+;; ---- open-leaf check --------------------------------------------------------
+;;
+;; openworld places a learned patch at a type's open leaf in its rule tree: it
+;; may never redefine a behaviour the authored rules already answer exactly.
+;; Our rule engine has no literal tree, so the equivalent guard checks the
+;; authored *rule-data*: a patch whose (kind, host-type) pair is already
+;; answered by an authored rule with the SAME kind and SAME host type is
+;; rejected. Broader authored rules (a parent type, or a shallower `act` kind)
+;; do not claim this leaf — learning there is still allowed.
+
+(define (mod:leaf-claimed? kind host)
+  (let loop ((rows (hash-table->alist *rule-data*)))
+    (cond ((null? rows) #f)
+          (else
+            (let* ((row (cdar rows))
+                   (on (table-ref row 'on ""))
+                   (sel (table-ref row 'host (table)))
+                   (ty (table-ref sel 'type #f)))
+              (if (and (string=? on kind) (eq? ty host))
+                  #t
+                  (loop (cdr rows))))))))
+
+(define (mod:leaf-errors p)
+  (let* ((fields (cdr p))
+         (on (mod-arg fields 'on))
+         (host (mod-arg fields 'host)))
+    (if (mod:leaf-claimed? on host)
+        (list "该事件与宿主类型已有作者规则（开放叶已被占据）")
+        '())))
+
 (define (mod:validate p)
   (if (not (and (pair? p) (eq? (car p) 'patch)))
       (list #f '("补丁顶层必须是 (patch ...)"))
@@ -158,7 +188,8 @@
                           (< (string-length id) 40)) '() (list "id 必须以 mod/ 开头"))
                  (if (mod:string-member? on *mod-events*) '() (list "事件 kind 未授权"))
                  (if (mod:type? host) '() (list "宿主类型不存在"))
-                 (if tree (mod:tree-errors tree host 0) (list "补丁缺少 tree")))))
+                 (if tree (mod:tree-errors tree host 0) (list "补丁缺少 tree"))
+                  (mod:leaf-errors p))))
         (if (null? errs)
             (list #t '())
             (list #f errs)))))
