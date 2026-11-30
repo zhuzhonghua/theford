@@ -18,7 +18,10 @@
     (events = '("impulse/handle" "act/use" "act/hands"))
     ;; Condition heads the model may emit. Each maps to a GBNF production;
     ;; adding one here also opens it in the validator (mod:cond-errors).
-    (conds = '(param not))
+    (conds = '(param not fact))
+    ;; Story fact keys a patch may TEST (never write). Protected ford.* keys
+    ;; are rejected by mod:cond-errors regardless of this list.
+    (fact-keys = '(clue.mud clue.rope clue.winch))
     ;; fx names the renderer knows (catalog / effect system)
     (fx = '("splash" "leaves" "poof" "sparkle"))
     ;; impulses an emit may carry

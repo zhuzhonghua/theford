@@ -430,11 +430,14 @@
     "transformtype ::= " (mg-quoted-alternation (mod-data 'transform-types '())) "\n"
     "spawne ::= \"(\" sp \"spawn\" sp \"(\" sp \"type\" sp itemtype sp \")\" sp \"(\" sp \"at\" sp \"host\" sp \")\" sp \"(\" sp \"count\" sp [123] sp \")\" sp \")\"\n"
     "itemtype ::= " (mg-quoted-alternation (mod-data 'spawn-types '())) "\n"
-    "emite ::= \"(\" sp \"emit\" sp \"(\" sp \"impulse\" sp \"strike\" sp \")\" sp \"(\" sp \"to\" sp \"actor\" sp \")\" sp \")\"\n"
+    "emite ::= \"(\" sp \"emit\" sp \"(\" sp \"impulse\" sp \"strike\" sp \")\" sp \"(\" sp \"to\" sp emitrole sp \")\" sp \")\"\n"
+    "emitrole ::= \"actor\" | \"target\"\n"
     "if ::= \"(\" sp \"if\" sp cond sp tree sp tree sp \")\"\n"
-    "cond ::= cond-param | cond-not\n"
+    "cond ::= cond-param | cond-not | cond-fact\n"
     "cond-param ::= \"(\" sp \"param\" sp [a-z]+ sp \"\\\"\" [a-z]+ \"\\\"\" sp \")\"\n"
     "cond-not ::= \"(\" sp \"not\" sp cond-param sp \")\"\n"
+    "cond-fact ::= \"(\" sp \"fact\" sp factkey sp \"\\\"\" [01] \"\\\"\" sp \")\"\n"
+    "factkey ::= " (mg-quoted-alternation (map symbol->string (mod-data 'fact-keys '()))) "\n"
     "text ::= [^\\\"]+\n"
     "fxname ::= " (mg-quoted-alternation *mod-fx*)))
 
@@ -480,8 +483,9 @@
            (mod-host-types)))
     "\n效果可用：(log (text \"台词\"))、(vfx (fx \"特效\"))、(transform (into fixture/stump))。\n"
     "也可写 (spawn (type item/material/ore) (at host) (count 2))，但 spawn 必须与 transform 同写。\n"
-    "也可写 (emit (impulse strike) (to actor)) 打玩家一下，但 emit 也必须与 transform 同写。\n"
-    "可用树形：(do 效果 ...) 或 (if 条件 (do ...) (do ...))；条件写 (param 键 \"值\") 或 (not (param 键 \"值\"))。\n"
+    "也可写 (emit (impulse strike) (to actor)) 打玩家一下，或 (to target) 打目标，但 emit 也必须与 transform 同写。\n"
+    "可用树形：(do 效果 ...) 或 (if 条件 (do ...) (do ...))；条件写 (param 键 \"值\")、(not (param 键 \"值\")) 或 "
+    "(fact 剧情事实 \"1\")（事实键：" (string-join (map symbol->string (mod-data 'fact-keys '())) "、") "）。\n"
     "特效只能是：" (string-join *mod-fx* "、") "。台词写一句中文，别超过 30 字。\n"
     "transform 会把宿主变成另一种东西，用来表现一次性的世界变化。\n"
     "示例：\n"

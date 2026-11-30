@@ -13,6 +13,8 @@
     (list "assert-mod-vocab" "fx" "sparkle")
     (list "assert-mod-vocab" "events" "act/hands")
     (list "assert-mod-vocab" "grammar" "cond-not")
+    (list "assert-mod-vocab" "grammar" "cond-fact")
+    (list "assert-mod-vocab" "grammar" "target")
     (list "assert-mod-vocab" "grammar" "fixture/ancient-tree")
     (list "assert-mod-vocab" "prompt" "渡口石碑")
     (list "note" "往数据表临时加一个 host，语法与提示词应当同步出现它" "2.2")
