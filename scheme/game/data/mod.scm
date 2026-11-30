@@ -29,7 +29,8 @@
     ;; effect ops allowed in a do tree
     (effects = '(log vfx spawn transform emit))
     ;; item types that can be spawned as pickups (effect_system has art)
-    (spawn-types = '("item/material/ore" "item/material/log" "item/material/gel"))
+    (spawn-types = '("item/material/ore" "item/material/log" "item/material/gel"
+                     "item/material/herb"))
     ;; types a transform may turn a host into
     (transform-types = '("fixture/stump" "fixture/tree"))
     ;; The example patch shown in the prompt, as data. Uses a real landmark so

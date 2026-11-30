@@ -285,6 +285,8 @@ func _spawn_scene_for_type(type_str: String) -> PackedScene:
 	match type_str:
 		"item/material/ore":
 			return load("res://scenes/ore.tscn")
+		"item/material/herb":
+			return load("res://scenes/herb.tscn")
 		_:
 			return null
 
