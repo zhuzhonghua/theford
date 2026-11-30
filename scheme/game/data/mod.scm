@@ -15,7 +15,10 @@
 (define *mod-data*
   (table
     ;; event kinds a patch may answer (mirrors rules.scm's event vocabulary)
-    (events = '("impulse/handle" "act/use"))
+    (events = '("impulse/handle" "act/use" "act/hands"))
+    ;; Condition heads the model may emit. Each maps to a GBNF production;
+    ;; adding one here also opens it in the validator (mod:cond-errors).
+    (conds = '(param not))
     ;; fx names the renderer knows (catalog / effect system)
     (fx = '("splash" "leaves" "poof" "sparkle"))
     ;; impulses an emit may carry

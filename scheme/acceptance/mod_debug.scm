@@ -164,7 +164,7 @@
     (if (>= i n)
         (list valid parsed (reverse samples))
         (let* ((raw (mod:generate "fixture/stele" "ferry-stele" "impulse/handle"
-                                  (list "map=village" "weather=sun")))
+                                  (list "map=village" "weather=sun") ""))
                (p (mod:parse raw))
                (ok (if p (car (mod:validate p)) #f))
                (short (substring raw 0 (min 600 (string-length raw)))))
