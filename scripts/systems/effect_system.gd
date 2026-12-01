@@ -22,12 +22,20 @@ func register_all() -> void:
 	Effects.register("scene", _effect_scene)
 	Effects.register("say", _effect_say)
 	Effects.register("mod-request", _effect_mod_request)
+	Effects.register("craft", _effect_craft)
 
 ## An event with no authored rule asks the mod layer for a patch. Generation is
 ## async; the bus fires handlers without waiting, so the game keeps running.
 func _effect_mod_request(args: Array) -> void:
 	if args.size() >= 3:
 		await main.runtime._handle_mod_request(args)
+
+## E on a crafting station: Scheme decided the station, the panel asks craft.scm
+## for its recipes. No recipe state lives here either.
+func _effect_craft(args: Array) -> void:
+	if args.is_empty() or main.craft_ui == null:
+		return
+	main.craft_ui.open(str(args[0]))
 
 ## --- effect adapters: (payload args) -> the existing render helpers -----------
 

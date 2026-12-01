@@ -36,6 +36,8 @@
 ;;   game:container id          (containers.scm) open container view, or #f
 ;;   game:transfer id from item all  (containers.scm) move a stack to the other side
 ;;   game:close-container id    (containers.scm) dismiss the container panel
+;;   game:recipes station       (craft.scm) station name + recipe rows for the panel
+;;   game:craft recipe station  (craft.scm) consume makeup, add the product
 ;;   game:drain-effects         (rules.scm) effects queued by tick hooks
 ;;   game:hp                    (combat.scm) player (hp max-hp down?) for hearts
 ;;   game:creature-bite c t     (combat.scm) a creature bites a target via the rules
@@ -63,6 +65,7 @@
 ;;   entities.scm runtime registry: id -> (type hp tags props); transforms keep props
 ;;   inventory.scm item stacks: counts, slot capacity, hand equipment slot
 ;;   containers.scm container contents: slots, transfers, panel view
+;;   craft.scm  station crafting: recipes derived from types, bag checks
 ;;   rules.scm  event dispatch: specificity, condition tree, effect ops, tick stages
 ;;   llm.scm    optional scmllama plumbing, prompt output cleanup, streaming
 ;;   gm.scm     optional debug module: deterministic clock/weather, NL->command
@@ -96,6 +99,7 @@
 (require "game.mod")
 (require "game.combat")
 (require "game.containers")
+(require "game.craft")
 (require "game.data.rules")
 ;; Optional hook for test-only modules to re-register dev state after a data
 ;; reload wipes it. Production leaves this #f. Defined before the optional

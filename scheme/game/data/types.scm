@@ -41,9 +41,12 @@
       (name = "tool")
       (tags = '("tool")))
     (item/tool/axe
-      (name = "Axe")
+      (name = "斧头")
       (tags = '("tool:axe"))
       (sprite = "item:axe")
+      ;; Craftable at the anvil: station + makeup make this row a recipe.
+      (station = 'anvil)
+      (makeup = '((item/material/log 2) (item/material/ore 1)))
       (props = (table
                  (power = 3))))
     (item/material
@@ -56,19 +59,19 @@
       (props = (table
                  (material = "iron"))))
     (item/material/log
-      (name = "Log")
+      (name = "木头")
       (tags = '("wooden" "flammable"))
       (sprite = "item:log")
       (props = (table
                  (material = "wood"))))
     (item/material/stone
-      (name = "Stone")
+      (name = "石头")
       (tags = '("stone"))
       (sprite = "item:stone")
       (props = (table
                  (material = "stone"))))
     (item/material/gel
-      (name = "Slime Gel")
+      (name = "史莱姆凝胶")
       (tags = '("gelatinous"))
       (sprite = "item:gel"))
     (item/material/herb
@@ -79,10 +82,16 @@
       (name = "干粮")
       (tags = '("food"))
       (sprite = "item:meat"))
+    (item/weapon
+      (name = "weapon")
+      (tags = '("weapon")))
     (item/weapon/iron-sword
       (name = "铁剑")
       (tags = '("weapon:sword"))
       (sprite = "item:sword")
+      ;; Craftable at the anvil: three ore become a sword.
+      (station = 'anvil)
+      (makeup = '((item/material/ore 3)))
       (props = (table
                  (power = 4))))
     (fixture/tree
@@ -157,7 +166,13 @@
     (fixture/furniture/table
       (name = "table")
       (tags = '("surface"))
-      (sprite = "fixture:table"))))
+      (sprite = "fixture:table"))
+    ;; The smithy anvil is both scenery and a crafting station: its type name
+    ;; labels the craft panel, and `(station = 'anvil)` on a type makes that
+    ;; type craftable here (see craft.scm).
+    (fixture/anvil
+      (name = "铁砧")
+      (tags = '("stone" "workbench")))))
 
 ;; (type-get id) — the table for a registered type, or #f. `id` is a symbol.
 (define (type-get id)

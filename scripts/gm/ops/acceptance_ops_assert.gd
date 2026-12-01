@@ -27,6 +27,10 @@ const OPS := {
 	"assert-held": "op_assert_held",
 	"assert-bag-slots": "op_assert_bag_slots",
 	"assert-panel": "op_assert_panel",
+	"assert-craft-panel": "op_assert_craft_panel",
+	"assert-recipe": "op_assert_recipe",
+	"assert-craft-needs": "op_assert_craft_needs",
+	"assert-craft-icons": "op_assert_craft_icons",
 	"assert-dialog": "op_assert_dialog",
 	"assert-panel-item": "op_assert_panel_item",
 	"assert-panel-slots": "op_assert_panel_slots",
@@ -553,6 +557,64 @@ func op_assert_panel(step: Array, ctx: Object) -> String:
 		return "期望%s，实际%s" % [
 				"打开" if want_open else "关闭",
 				"打开" if ctx.main.bag_ui.is_open else "关闭"]
+	return ""
+
+func op_assert_craft_panel(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-craft-panel 需要 open|closed"
+	if ctx.main.craft_ui == null:
+		return "打造面板不可用"
+	var want_craft_open := str(step[1]) == "open"
+	ctx._current.text = "断言：打造面板%s" % ("打开" if want_craft_open else "关闭")
+	if bool(ctx.main.craft_ui.is_open) != want_craft_open:
+		return "期望%s，实际%s" % [
+				"打开" if want_craft_open else "关闭",
+				"打开" if bool(ctx.main.craft_ui.is_open) else "关闭"]
+	return ""
+
+func op_assert_recipe(step: Array, ctx: Object) -> String:
+	# step: [op, recipe-id, can|short]; `can` is Scheme's own answer (needs +
+	# bag room), read from the rows the panel painted.
+	if step.size() < 3:
+		return "assert-recipe 需要配方 id 与 can|short"
+	if ctx.main.craft_ui == null or not ctx.main.craft_ui.is_open:
+		return "打造面板没有打开"
+	var want_recipe := str(step[1])
+	var want_state := str(step[2]) == "can"
+	ctx._current.text = "断言：配方 %s = %s" % [want_recipe, step[2]]
+	if not ctx.main.craft_ui.has_recipe(want_recipe):
+		return "面板里没有配方 %s（有：%s）" % [want_recipe,
+				", ".join(ctx.main.craft_ui.recipe_ids())]
+	if bool(ctx.main.craft_ui.can_make(want_recipe)) != want_state:
+		return "配方状态不符：%s 需要 %s，实际 %s" % [
+				want_recipe, step[2], "can" if bool(ctx.main.craft_ui.can_make(want_recipe)) else "short"]
+	return ""
+
+func op_assert_craft_needs(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-craft-needs 需要配方 id 与文本片段"
+	if ctx.main.craft_ui == null or not ctx.main.craft_ui.is_open:
+		return "打造面板没有打开"
+	var need_recipe := str(step[1])
+	var needle_need := str(step[2])
+	var text_need: String = str(ctx.main.craft_ui.needs_text(need_recipe))
+	ctx._current.text = "断言：%s 材料行含「%s」" % [need_recipe, needle_need]
+	if not needle_need in text_need:
+		return "材料行里没有「%s」：%s" % [needle_need, text_need]
+	return ""
+
+func op_assert_craft_icons(step: Array, ctx: Object) -> String:
+	if ctx.main.craft_ui == null or not ctx.main.craft_ui.is_open:
+		return "打造面板没有打开"
+	ctx._current.text = "断言：每个配方都加载出图标"
+	var craft_missing: Array = []
+	for attempt in range(20):
+		craft_missing = ctx.main.craft_ui.missing_icons()
+		if craft_missing.is_empty():
+			break
+		await ctx._pause(0.1)
+	if not craft_missing.is_empty():
+		return "缺图标：" + ", ".join(craft_missing)
 	return ""
 
 func op_assert_dialog(step: Array, ctx: Object) -> String:

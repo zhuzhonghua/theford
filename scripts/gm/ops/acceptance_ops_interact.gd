@@ -14,6 +14,7 @@ const OPS := {
 	"click-item": "op_click_item",
 	"click-hud-button": "op_click_hud_button",
 	"click-panel-close": "op_click_panel_close",
+	"craft": "op_craft",
 	"close-dialog": "op_close_dialog",
 	"story-skip": "op_story_skip",
 	"story-beat": "op_story_beat",
@@ -138,6 +139,17 @@ func op_click_panel_close(step: Array, ctx: Object) -> String:
 	if not close_util.press_close(close_target):
 		return "面板没有关闭按钮：" + str(step[1])
 	await ctx._pause(0.2)
+	return ""
+
+func op_craft(step: Array, ctx: Object) -> String:
+	# Click the recipe's 制作 button through the panel's own craft() path.
+	if step.size() < 2:
+		return "craft 缺少配方 id"
+	if ctx.main.craft_ui == null or not ctx.main.craft_ui.is_open:
+		return "打造面板没有打开"
+	ctx._current.text = "打造：%s" % str(step[1])
+	await ctx.main.craft_ui.craft(str(step[1]))
+	await ctx._pause(0.5)
 	return ""
 
 func op_close_dialog(step: Array, ctx: Object) -> String:

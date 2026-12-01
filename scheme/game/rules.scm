@@ -31,11 +31,12 @@
 ;;   (log (text s))                   — s may be (prop role key)/(param key)
 ;;   (open)                           — host container toggles its open state
 ;;   (despawn)                        — host dies: leave the registry (Godot frees its node)
+;;   (craft (station anvil))          — open the station's crafting panel
 ;;
 ;; Effects are returned as plain data for Godot:
 ;;   ("hit" id power hp) ("transform" id type) ("spawn" type at-id)
 ;;   ("vfx" id fx) ("log" text) ("container" id "open"|"closed")
-;;   ("despawn" id)
+;;   ("despawn" id) ("craft" station)
 ;; Nothing here decides presentation; Godot renders the list.
 
 (require "game.util")
@@ -295,6 +296,7 @@
           ((eq? op 'log) (do-log args roles params))
           ((eq? op 'open) (do-open args roles))
           ((eq? op 'despawn) (do-despawn args roles))
+          ((eq? op 'craft) (do-craft args))
           (else
            (error (string-append "unknown effect op: "
                                  (symbol->string op)))))))
@@ -365,6 +367,13 @@
         (fx (arg1 args 'fx #f)))
     (when (and id fx)
       (push-effect "vfx" id fx))))
+
+;; A station opens its crafting panel in the shell. The station name is data
+;; (the rule writes it); Scheme owns no recipe state, the panel asks craft.scm.
+(define (do-craft args)
+  (let ((station (arg1 args 'station #f)))
+    (when station
+      (push-effect "craft" station))))
 
 (define (do-log args roles params)
   (let ((text (resolve-value (arg1 args 'text "") roles params)))

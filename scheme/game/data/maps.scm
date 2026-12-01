@@ -46,7 +46,7 @@
       (zone = "peaceful")
       (music = "village")
       (scene = "scenes/smithy.tscn")
-      (anchors = '("door" "forge" "smith-stand"))
+      (anchors = '("door" "forge" "smith-stand" "anvil-stand"))
       (portals = (list
                    (table (id = 'to-village) (to = 'village)
                           (at = "village:smithy-door") (label = "渡口村"))))

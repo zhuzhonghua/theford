@@ -47,6 +47,29 @@
                        (log (text "Timber!")))
                    inherit)))
 
+    ;; ---- weapon: F swings a weapon at a living thing -----------------------
+    ;; The axe rule above still owns tool:axe (chop a tree, bite a slime).
+    ;; A weapon only hits creatures: swinging it at a tree inherits, so a sword
+    ;; is not a faster axe by accident. Power comes from the type's prop, so a
+    ;; better weapon is a data edit.
+    (item/weapon-swing
+      (on = "act/use")
+      (host = (table (type = 'item/weapon)))
+      (tree = '(if (any (same actor target)
+                       (not (type target actor/creature)))
+                   inherit
+                   (do (emit (impulse strike)
+                             (to target)
+                             (params (power power)))))))
+
+    ;; ---- anvil: E opens the crafting station --------------------------------
+    ;; The station name is the same symbol the type rows carry as `station`;
+    ;; craft.scm turns it into recipes and the shell draws the panel.
+    (fixture/anvil-craft
+      (on = "impulse/handle")
+      (host = (table (type = 'fixture/anvil)))
+      (tree = '(do (craft (station anvil)))))
+
     ;; ---- sign: E reads the board -----------------------------------------
     ;; The text is per-instance data (props/text) supplied by the map, so the
     ;; same rule works for any number of signs.
