@@ -50,7 +50,7 @@
 (define (topics-quest label) (append *default-topics* (list (cons 'quest label))))
 (define (topics-give label) (append *default-topics* (list (cons 'give label))))
 
-(define *quest-order* '(smith-ore apothecary-herbs clues ferry forester-traces))
+(define *quest-order* '(smith-ore apothecary-herbs clues ferry forester-traces axun-nails))
 
 (define *quests*
   (table
@@ -333,6 +333,69 @@
                     (topics = *default-topics*)
                     (say = "得嘞，缆绳接好了。明早头一班渡船，我亲自撑。")
                     (reward = (table (xp = 50)))
+                    (complete = #t)))))
+
+    ;; ---- 方向 3 内容批 6：村里的最短支线（阿笋）--------------------------------
+    ;; 铺量做到"加一行数据就多一条可查看的支线"：单一 count 目标、复用已有的
+    ;; 铁矿石掉落点，无需新地图/实体/代码。阿笋原先没有任务，这条让他也出现在
+    ;; J 任务日志的列表里。
+    (axun-nails
+      (title = "阿笋的小忙")
+      (giver = 'axun)
+      (start = 10)
+      (pack-item = "铁矿石")
+      (accept-text = "顺路的事，我去捡两块铁矿石。")
+      (give-text = "矿石给你，剩下的我自己来。")
+      (objective-order = '(nails))
+      (hints = (table
+                 (accepted = "阿笋的托付有了着落，简短回应，语气比平时松一点。")
+                 (rejected = "阿笋必须拒绝，例如：这事你还没答应呢。")
+                 (ignored = "只是闲聊，阿笋照旧含糊其辞即可。")))
+      (reasons = (table
+                   (accept-ok = "玩家答应帮阿笋捡铁矿石")
+                   (accept-dup = "这事已经答应过了")
+                   (accept-done = "矿石早就交齐了")
+                   (give-empty = "玩家背上没有铁矿石")
+                   (give-not-accepted = "还没答应阿笋，不能交矿石")
+                   (give-done = "矿石的事已经办完了")
+                   (give-partial = "收下 {n} 块铁矿石（{delivered} / {need}）")
+                   (idle = "闲聊，不动状态")))
+      (objectives = (table
+                      (nails
+                        (text = "铁矿石")
+                        (kind = 'count)
+                        (type = "item/material/ore")
+                        (need = 2))))
+      (stages = (table
+                  (10
+                    (state = 'not-offered)
+                    (greet = "阿笋：……（攥着那截旧绳头，往旁边挪了半步）")
+                    (quest-text = "任务：未接（找阿笋聊聊）")
+                    (say-reject = "我还不认得你，别说这个。")
+                    (on-accept = 20)
+                    (topics = (topics-offer)))
+                  (20
+                    (state = 'accepted)
+                    (greet = "阿笋：滩上冲下来的铁矿石，捡两块给我，我想换点东西。")
+                    (quest-text = "任务：给阿笋捡铁矿石（已交 {delivered} / {need}，背上还有 {carried} 块）")
+                    (objective = 'nails)
+                    (say-reject = "矿石还没找齐呢。")
+                    (topics-carry = (topics-give "交铁矿石（背上 {carried} 块）"))
+                    (topics-empty = (topics-quest "聊聊这事"))
+                    (say = "就是滩上冲下来的那种石头，两块就够。你要是顺路，帮我捡捡。")
+                    (on-give-complete = 100))
+                  (100
+                    (state = 'completed)
+                    (greet = "阿笋：东西我拿到了。谢谢你，真的。")
+                    (quest-text = "任务：完成！阿笋的小忙帮完了。")
+                    (say-reject = "这事早办完了，快去忙你的吧。")
+                    (topics = *default-topics*)
+                    (say = "得、得嘞……矿石我收下了。这干粮你带着，路上吃。")
+                    (reward = (table
+                                (xp = 25)
+                                (items = (table
+                                           (type = "item/food/meat")
+                                           (count = 1)))))
                     (complete = #t)))))
 
     ;; ---- 方向 3 内容批 5：生成图上的支线（守林人）--------------------------------

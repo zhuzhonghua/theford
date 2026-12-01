@@ -364,4 +364,3 @@ func is_walkable(world_pos: Vector2) -> bool:
 ## main.player collides with is the one just above the node origin.
 func _foot_cell(pos: Vector2) -> Vector2i:
 	return Vector2i(floori(pos.x / TILE), floori((pos.y - 1.0) / TILE))
-
