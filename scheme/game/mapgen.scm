@@ -7,7 +7,7 @@
 ;; (time.scm's mulberry32 stays reserved for the weather), so a generated map
 ;; can be dropped and rebuilt byte-identically at any time.
 ;;
-;; A layout is (rows anchors portals props):
+;; A layout is (rows anchors portals props theme):
 ;;   rows    list of equal-length strings, '.' = floor, '#' = blocked cell
 ;;   anchors list of (name x y) in tile coordinates
 ;;   portals list of (id x y) in tile coordinates
@@ -99,8 +99,8 @@
               (list x y s2)
               (loop (+ tries 1) s2))))))
 
-(define (mg-tree-props rows w h mid st used)
-  (let loop ((ids *mg-tree-ids*) (s st) (us used) (acc '()))
+(define (mg-tree-props rows w h mid st used tree-ids)
+  (let loop ((ids tree-ids) (s st) (us used) (acc '()))
     (if (null? ids)
         (cons us (reverse acc))
         (let ((c (mg-pick-cell rows w h mid s us)))
@@ -121,8 +121,8 @@
               (list x (+ mid 2))
               (loop (+ dx 1)))))))
 
-(define (mg-props rows w h mid st sign-text reserved)
-  (let* ((trees (mg-tree-props rows w h mid st reserved))
+(define (mg-props rows w h mid st sign-text reserved tree-ids)
+  (let* ((trees (mg-tree-props rows w h mid st reserved tree-ids))
          (used (car trees))
          (base (cdr trees))
          (sign-at (mg-sign-pos rows w mid))
@@ -233,19 +233,24 @@
          (exit-x (- w 4))
          (center-x (quotient w 2))
          (portals (map-portals id))
+         ;; Density is per map: a clearing stays open, a wooded path is dense.
+         ;; Defaults keep older maps byte-identical.
+         (wall-count (table-ref m 'walls 12))
+         (tree-count (table-ref m 'trees 6))
+         (tree-ids (take-n *mg-tree-ids* tree-count))
          (portal-cells (mg-portal-cells w mid (length portals)))
          (watch-cell (list center-x (- mid 2)))
          (gate-cells (map (lambda (c) (list (- (car c) 1) (cadr c)))
                           (cdr portal-cells)))
          (reserved (mg-pair-cells (cons watch-cell
                                         (append portal-cells gate-cells))))
-         (carved (mg-carve (mg-blank-rows w h) w h mid seed 12))
+         (carved (mg-carve (mg-blank-rows w h) w h mid seed wall-count))
          ;; Reserved cells are cleared and never given a wall, tree or ore.
          (rows (mg-clear-cells (car carved)
                                (cons watch-cell (append portal-cells gate-cells)) w))
          (sign-text (table-ref m 'sign-text "林间木牌：雾里有渡船的旧缆绳痕迹。"))
          (ancient (mg-ancient-prop rows w h mid (cdr carved) reserved))
-         (props (append (mg-props rows w h mid (cdr carved) sign-text reserved)
+         (props (append (mg-props rows w h mid (cdr carved) sign-text reserved tree-ids)
                         (mg-npc-props m rows w h mid (cdr carved) reserved)
                         (if (null? ancient) '() (list ancient))))
          (npc-anchors (if (null? (table-ref m 'npcs '()))
@@ -270,7 +275,8 @@
                   ancient-anchors
                   (mg-gate-anchors portal-cells))
           (mg-portal-rows portals portal-cells)
-          props)))
+          props
+          (table-ref m 'theme "forest"))))
 
 ;; Bridge entry: ids arrive from GDScript as strings.
 (define (game:map-layout id)

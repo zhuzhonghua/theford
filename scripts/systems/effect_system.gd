@@ -208,12 +208,18 @@ func _transform_entity(eid: String, new_type: String) -> void:
 			# A stump growing back: restore the canopy and the blocking cell.
 			var sprite := node as Sprite2D
 			if sprite != null:
+				# Generated maps remember their theme's canopy frame/tint on the
+				# node, so a regrown tree keeps the look of its own map.
+				var region: Rect2 = sprite.get_meta("tree_region", TREE_REGION)
+				var tint: Color = sprite.get_meta("tree_tint", Color.WHITE)
 				sprite.region_enabled = true
-				sprite.region_rect = TREE_REGION
+				sprite.region_rect = region
 				sprite.centered = false
-				sprite.offset = Vector2(-24, -48)
+				# Same pivot rule as procedural_map_system: a theme frame can be
+				# wider than the authored 48px art, so centre on its own width.
+				sprite.offset = Vector2(-region.size.x / 2.0, -48)
 				sprite.scale = Vector2.ONE
-				sprite.modulate = Color.WHITE
+				sprite.modulate = tint
 			_block_cell(node, cell)
 			main._entity_types[eid] = "fixture/tree"
 		_:

@@ -15,15 +15,39 @@ const NPC_SCENE := "res://scenes/npc.tscn"
 const PORTAL_HINT := "res://assets/na/Ui/Arrow.png"
 const NATURE_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetNature.png"
 const ELEMENT_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetElement.png"
-const TREE_REGION := Rect2(0, 32, 48, 48)
 const SIGN_REGION := Rect2(176, 16, 48, 20)
+
+## Look is data-driven from the map row's `theme`, not from the seed. Only
+## existing atlas tiles / tree frames are used; a new theme is one data entry
+## here plus a `theme = "..."` field on a generated map in data/maps.scm.
+## Tree frames are whole 64x48 sprites: the atlas packs trees edge to edge, so
+## a narrower window slices a neighbour's canopy into the cell. A floor tile
+## must also be registered in scenes/world_tileset.tres — an unregistered atlas
+## coord stores the cell but draws nothing.
+const THEMES := {
+	"forest": {
+		"floor_source": 0, "floor_atlas": Vector2i(11, 12),
+		"tree_region": Rect2(0, 32, 64, 48), "tree_tint": Color(1, 1, 1, 1),
+	},
+	# A clearing floor must be a seamless ground tile; the atlas also holds
+	# autotile edge pieces (dirt with a bush corner), which tile into a grid of
+	# repeated blobs.
+	"meadow": {
+		"floor_source": 0, "floor_atlas": Vector2i(2, 12),
+		"tree_region": Rect2(64, 32, 64, 48), "tree_tint": Color(1, 1, 1, 1),
+	},
+	"dock": {
+		"floor_source": 0, "floor_atlas": Vector2i(12, 15),
+		"tree_region": Rect2(0, 80, 64, 48), "tree_tint": Color(0.72, 0.83, 0.94, 1),
+	},
+}
 
 var main: Node
 
 func setup(main_node: Node) -> void:
 	main = main_node
 
-## layout = (rows anchors portals props), all plain lists from game:map-layout.
+## layout = (rows anchors portals props theme), all plain lists from game:map-layout.
 ## Returns the new World node (already a child of main) or null on bad data.
 func build(map_id: String, layout: Variant) -> Node2D:
 	if not (layout is Array and layout.size() >= 4):
@@ -33,6 +57,8 @@ func build(map_id: String, layout: Variant) -> Node2D:
 	var anchors: Array = layout[1]
 	var portals: Array = layout[2]
 	var props: Array = layout[3]
+	var theme_name := str(layout[4]) if layout.size() >= 5 else "forest"
+	var theme: Dictionary = THEMES.get(theme_name, THEMES["forest"])
 	if rows.is_empty():
 		push_error("[procedural] empty layout for " + map_id)
 		return null
@@ -52,9 +78,11 @@ func build(map_id: String, layout: Variant) -> Node2D:
 			# Every cell gets a floor tile so get_used_rect() spans the whole
 			# grid. Walls are tree sprites (obstacle group) instead of water
 			# tiles: same blocked grid, but the forest reads as fog-woods.
-			ground.set_cell(Vector2i(x, y), 0, Vector2i(11, 12), 0)
+			ground.set_cell(Vector2i(x, y), int(theme["floor_source"]),
+					theme["floor_atlas"], 0)
 			if row[x] == "#":
-				_build_tree(world, "wall-tree-%d-%d" % [x, y], _cell_center(x, y))
+				_build_tree(world, "wall-tree-%d-%d" % [x, y],
+						_cell_center(x, y), theme)
 
 	var anchor_root := Node2D.new()
 	anchor_root.name = "Anchors"
@@ -95,7 +123,7 @@ func build(map_id: String, layout: Variant) -> Node2D:
 		var kind := str(p[0])
 		var pos := _cell_center(int(p[2]), int(p[3]))
 		if kind == "tree":
-			_build_tree(world, str(p[1]), pos)
+			_build_tree(world, str(p[1]), pos, theme)
 		elif kind == "sign":
 			var sign_node := _build_sign(world, str(p[1]), pos,
 					str(p[4]) if p.size() >= 5 else "一块旧木牌。")
@@ -108,7 +136,7 @@ func build(map_id: String, layout: Variant) -> Node2D:
 			marker.position = pos
 			spawn_root.add_child(marker)
 		elif kind == "ancient-tree":
-			_build_ancient_tree(world, str(p[1]), pos)
+			_build_ancient_tree(world, str(p[1]), pos, theme)
 		elif kind == "npc":
 			var npc: Sprite2D = npc_scene.instantiate() as Sprite2D
 			npc.name = "NPC_" + str(p[1])
@@ -129,34 +157,40 @@ func build(map_id: String, layout: Variant) -> Node2D:
 	world.add_child(player)
 	return world
 
-func _build_tree(world: Node2D, id: String, pos: Vector2) -> void:
+func _build_tree(world: Node2D, id: String, pos: Vector2, theme: Dictionary) -> void:
 	# Same shape as the authored trees: group "obstacle" feeds both the blocked
 	# grid and the entity registry; region_rect/centered are what the rule
-	# engine's stump swap checks.
+	# engine's stump swap checks. The frame/tint come from the map's theme.
 	var tree := Sprite2D.new()
 	tree.name = id
 	tree.texture = load(NATURE_TEX)
 	tree.region_enabled = true
-	tree.region_rect = TREE_REGION
+	tree.region_rect = theme["tree_region"]
+	tree.modulate = theme["tree_tint"]
 	tree.centered = false
-	tree.offset = Vector2(-24, -48)
+	tree.offset = _tree_pivot(tree.region_rect)
 	tree.position = pos
+	# Remember the theme so a chopped stump grows back into the same kind of
+	# tree, and so acceptance can still tell a canopy from a stump.
+	tree.set_meta("tree_region", theme["tree_region"])
+	tree.set_meta("tree_tint", theme["tree_tint"])
 	tree.add_to_group("obstacle")
 	world.add_child(tree)
 
 ## A landmark with no authored rule: E on it is an undefined event in normal
 ## play. It joins interactable only (never obstacle), so the entity registry
 ## keeps its own type instead of treating it as a choppable tree.
-func _build_ancient_tree(world: Node2D, id: String, pos: Vector2) -> void:
+func _build_ancient_tree(world: Node2D, id: String, pos: Vector2, theme: Dictionary) -> void:
 	var tree := Sprite2D.new()
 	tree.name = id
 	tree.texture = load(NATURE_TEX)
 	tree.region_enabled = true
-	tree.region_rect = TREE_REGION
+	tree.region_rect = theme["tree_region"]
 	tree.centered = false
-	tree.offset = Vector2(-24, -48)
+	tree.offset = _tree_pivot(tree.region_rect)
 	tree.scale = Vector2(1.25, 1.25)
-	tree.modulate = Color(0.62, 0.78, 0.66, 1)
+	var base: Color = theme["tree_tint"]
+	tree.modulate = Color(base.r * 0.62, base.g * 0.78, base.b * 0.66, 1)
 	tree.position = pos
 	tree.add_to_group("interactable")
 	tree.set_meta("entity_type", "fixture/ancient-tree")
@@ -182,3 +216,9 @@ func _build_sign(world: Node2D, id: String, pos: Vector2, text: String) -> Sprit
 
 func _cell_center(x: int, y: int) -> Vector2:
 	return Vector2(x * TILE + TILE / 2.0, y * TILE + TILE / 2.0)
+
+## Pivot that puts a tree's trunk bottom on the cell centre: the frame is
+## centred horizontally (so a 64-wide tree is not shifted right like a 48-wide
+## one) and lifted so the canopy stands above the cell.
+func _tree_pivot(region: Rect2) -> Vector2:
+	return Vector2(-region.size.x / 2.0, -48.0)

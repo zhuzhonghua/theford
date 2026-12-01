@@ -10,6 +10,7 @@
 ;;   zone      "peaceful" | "combat" — drives music / threat rules
 ;;   music     music track key (resolved by Godot's audio layer)
 ;;   scene     Godot scene path ("scenes/xxx.tscn") for this map
+;;   theme     generated-map look: forest / meadow / dock (floor tile + tree)
 ;;   anchors   list of semantic location names NPC schedules and quests use
 ;;   portals   list of tables (id to at label): id, target map id,
 ;;             "map:anchor" where the player lands, display label
@@ -58,6 +59,7 @@
       (zone = "peaceful")
       (music = "village")
       (scene = "procedural")
+      (theme = "forest")
       (seed = 1337)
       (width = 28)
       (height = 20)
@@ -77,15 +79,38 @@
       (zone = "peaceful")
       (music = "village")
       (scene = "procedural")
+      (theme = "meadow")
       (seed = 2024)
       (width = 24)
       (height = 16)
       (sign-text = "空地木牌：雾散时能看到河对岸的集市灯火。")
-      (anchors = '("entry" "center" "exit" "sign" "ore-1" "ore-2" "ancient-tree"))
+      (anchors = '("entry" "center" "exit" "sign" "ore-1" "ore-2" "ancient-tree"
+                   "gate-1"))
       (portals = (list
                    (table (id = 'to-grove) (to = 'grove)
-                          (at = "grove:exit") (label = "雾林小径"))))
-      (npcs = '()))))
+                          (at = "grove:exit") (label = "雾林小径"))
+                   (table (id = 'to-oldford) (to = 'oldford)
+                          (at = "oldford:entry") (label = "旧渡口"))))
+      (npcs = '()))
+    ;; Third generated map: a different seed/size, reached from the glade.
+    ;; Its resident is the old ferryman, whose schedule lives on this map;
+    ;; everything else (walls, sign, ore, ancient tree) comes from the layout.
+    (oldford
+      (name = "旧渡口")
+      (zone = "peaceful")
+      (music = "village")
+      (scene = "procedural")
+      (theme = "dock")
+      (seed = 4242)
+      (width = 26)
+      (height = 18)
+      (sign-text = "旧渡口木牌：上游的旧码头，渡船早就停了。往南回林间空地，往北是废弃的栈桥。")
+      (anchors = '("entry" "center" "exit" "watcher" "watcher-near" "sign"
+                   "ore-1" "ore-2" "ancient-tree"))
+      (portals = (list
+                   (table (id = 'to-glade) (to = 'glade)
+                          (at = "glade:exit") (label = "林间空地"))))
+      (npcs = '("ferryman")))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.
@@ -94,6 +119,12 @@
 ;; (map-get id) — the table for a registered map, or #f. `id` is a symbol.
 (define (map-get id)
   (table-ref *maps* id))
+
+;; (game:map-name) — display name of the current map, for the always-on HUD
+;; label. Godot only knows the id; the displayed name stays in this data row.
+(define (game:map-name)
+  (let ((m (map-get *current-map*)))
+    (if m (table-ref m 'name "") "")))
 
 ;; (map-anchors id) — list of anchor names on the map, or '().
 (define (map-anchors id)

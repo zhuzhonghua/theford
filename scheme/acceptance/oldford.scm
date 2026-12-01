@@ -1,0 +1,63 @@
+;;; 方向 3 地图批：第三张程序化地图「旧渡口」。
+;;; GM 中输入：load oldford
+;;;
+;;; 村庄 → 雾林 → 林间空地 → 旧渡口 → 原路回村，全程真实走位与过门。
+;;; 新地图只加数据（seed/尺寸/锚点/门/木牌文案 + 一位住民），地形由 mapgen
+;;; 生成；同时断言布局可复现、老渡工按日程就位、木牌能读、往返状态不丢。
+
+(define (acceptance:steps)
+  (list
+    (list "note" "地图批：先穿过两道熟悉的门，再从林间空地走新开的门去旧渡口" "2.8")
+    (list "gm" "speed 0")
+    (list "gm" "time 10:00")
+    (list "place" "village" "village:riverbank")
+    (list "assert-map" "village")
+    (list "wait" "0.3")
+    (list "assert-map-name" "渡口村")
+
+    (list "walk" "grove-gate")
+    (list "move" "move_right" "grove")
+    (list "assert-map" "grove")
+    (list "wait" "0.3")
+    (list "assert-map-name" "雾林小径")
+    (list "assert-map-theme" "grove" "forest" "11" "12")
+    (list "walk" "gate-1")
+    (list "move" "move_right" "glade")
+    (list "assert-map" "glade")
+    (list "wait" "0.3")
+    (list "assert-map-name" "林间空地")
+    (list "assert-map-layout" "glade")
+    (list "assert-map-theme" "glade" "meadow" "2" "12")
+
+    (list "note" "林间空地新增的第二道门通旧渡口：走 gate-1 按方向键过去" "2.2")
+    (list "walk" "gate-1")
+    (list "move" "move_right" "oldford")
+    (list "assert-map" "oldford")
+    (list "wait" "0.3")
+    (list "assert-map-name" "旧渡口")
+    (list "assert-near" "entry")
+    (list "assert-map-layout" "oldford")
+    (list "assert-map-theme" "oldford" "dock" "12" "15")
+
+    (list "note" "10:00 老渡工按日程站在 watcher；这张图的墙、木牌、矿石都由 seed 4242 生成" "2.4")
+    (list "assert-npc" "ferryman" "watcher")
+    (list "walk" "center")
+    (list "assert-near" "center")
+
+    (list "note" "走到木牌前按 E 读：新地图的内容文本走同一套规则，不是硬编码" "2.2")
+    (list "walk-interact")
+    (list "assert-log" "旧渡口木牌")
+
+    (list "note" "回程：走到出口穿门，空地捡过的东西与布局不该刷新" "2.2")
+    (list "walk" "exit")
+    (list "move" "move_right" "glade")
+    (list "assert-map" "glade")
+    (list "walk" "exit")
+    (list "move" "move_right" "grove")
+    (list "assert-map" "grove")
+    (list "walk" "exit")
+    (list "move" "move_right" "village")
+    (list "assert-map" "village")
+
+    (list "gm" "speed 1")
+    (list "note" "验收完成：新增地图可进、可走、有住民、木牌可读、往返状态保留" "2.0")))

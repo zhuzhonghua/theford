@@ -48,6 +48,10 @@ func switch_map(map_id: String, at: String) -> void:
 	if main.mod_dev_on_map_switch.is_valid():
 		main.mod_dev_on_map_switch.call()
 	main._current_map_id = map_id
+	# A map swap is not a Scheme status reply, so the HUD's snapshot signal does
+	# not fire here. Refresh it explicitly or the place name would lag a door.
+	if main.hud_bar != null:
+		main.hud_bar.refresh()
 	main.weather.refresh_ambience()  # rain is audible outside, muffled indoors
 	Modals.close_all()
 	var scene_path: String = main._scene_path_cache.get(map_id, "")
@@ -142,8 +146,10 @@ func entity_visual_is_tree(eid: String) -> bool:
 	var sprite := ref as Sprite2D
 	# Authored trees vary in scale; the stump swap changes the region, pivot and
 	# tint, so those three are the reliable "is it still a tree" signal.
-	return sprite.region_rect == TREE_REGION and not sprite.centered \
-			and sprite.modulate == Color.WHITE
+	var region: Rect2 = sprite.get_meta("tree_region", TREE_REGION)
+	var tint: Color = sprite.get_meta("tree_tint", Color.WHITE)
+	return sprite.region_rect == region and not sprite.centered \
+			and sprite.modulate == tint
 
 ## On entering a map, teleport every villager whose schedule is here onto their
 ## anchor and seed their state so they stay put until the schedule changes.

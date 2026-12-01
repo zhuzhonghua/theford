@@ -14,7 +14,9 @@ const OPS := {
 	"assert-quest-panel-state": "op_assert_quest_panel_state",
 	"assert-quest-panel-text": "op_assert_quest_panel_text",
 	"assert-map": "op_assert_map",
+	"assert-map-name": "op_assert_map_name",
 	"assert-map-layout": "op_assert_map_layout",
+	"assert-map-theme": "op_assert_map_theme",
 	"assert-near": "op_assert_near",
 	"assert-npc": "op_assert_npc",
 	"assert-last-entity-type": "op_assert_last_entity_type",
@@ -181,6 +183,21 @@ func op_assert_map(step: Array, ctx: Object) -> String:
 		return "期望 %s，实际 %s" % [expected, ctx.main.current_map_id()]
 	return ""
 
+## The always-on HUD place label must agree with the current map's display
+## name from data (not the raw id). The name arrives asynchronously, so the
+## assertion runs after the map has settled rather than on the same frame.
+func op_assert_map_name(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-map-name 需要地图名"
+	var expected := str(step[1])
+	ctx._current.text = "断言：HUD 地图名 = " + expected
+	if ctx.main.hud_bar == null:
+		return "HUD 不存在"
+	var got: String = ctx.main.hud_bar.map_name_text()
+	if not expected in got:
+		return "HUD 地图名没有『%s』：%s" % [expected, got]
+	return ""
+
 ## Procedural maps: the same map id must always yield the same layout, and
 ## every row must be equally wide. Both are properties of the Scheme generator,
 ## so the assertion calls it directly instead of guessing wall coordinates.
@@ -202,6 +219,29 @@ func op_assert_map_layout(step: Array, ctx: Object) -> String:
 		if str(row).length() != width:
 			return "布局行宽不一致"
 	ctx._current.text = "断言：%s 布局稳定 %dx%d" % [map_id, width, rows.size()]
+	return ""
+
+## Generated maps must not all look alike: the layout carries the map's theme
+## and the live TileMapLayer must use that theme's floor atlas tile.
+func op_assert_map_theme(step: Array, ctx: Object) -> String:
+	if step.size() < 5:
+		return "assert-map-theme 需要 map id、主题名与地板格 x y"
+	var map_id := str(step[1])
+	var expected := str(step[2])
+	var atlas := Vector2i(int(step[3]), int(step[4]))
+	var layout: Variant = await Game.call_async("game:map-layout", [map_id])
+	if not (layout is Array) or layout.size() < 5:
+		return "布局缺少主题字段：" + map_id
+	if str(layout[4]) != expected:
+		return "布局主题期望 %s，实际 %s" % [expected, str(layout[4])]
+	if ctx.main.current_map_id() != map_id or ctx.main.ground == null:
+		return ""
+	var source := ctx.main.ground.tile_set.get_source(0) as TileSetAtlasSource
+	if source == null or not source.has_tile(atlas):
+		return "地板格 %s 没有在 world_tileset.tres 注册，会画成空白" % str(atlas)
+	var cell: Vector2i = ctx.main.ground.get_cell_atlas_coords(Vector2i(1, 1))
+	if cell != atlas:
+		return "地板格期望 %s，实际 %s" % [str(atlas), str(cell)]
 	return ""
 
 func op_assert_mod_check(step: Array, ctx: Object) -> String:

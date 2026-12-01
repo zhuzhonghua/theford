@@ -29,6 +29,8 @@ var _learned: PanelContainer
 var _learned_label: Label
 var _learned_ts := -1
 var _learned_persistent := false
+var _map_name: Label
+var _map_id_seen := ""
 
 func setup(font: Font, main_node: Node) -> void:
 	_font = font
@@ -69,6 +71,20 @@ func _hide_learned(ts: int) -> void:
 
 func learned_text() -> String:
 	return _learned_label.text if _learned_label != null else ""
+
+func map_name_text() -> String:
+	return _map_name.text if _map_name != null else ""
+
+## The HUD shows the display name from map data, fetched once per map switch.
+## The id is shown immediately as a fallback so a slow VM reply never blanks it.
+func _fetch_map_name(map_id: String) -> void:
+	var reply: Variant = await Game.call_async("game:map-name", [])
+	if not is_instance_valid(self) or main == null:
+		return
+	if main.current_map_id() != map_id:
+		return  # crossed another door while the reply was in flight
+	var display := str(reply) if reply != null else ""
+	_map_name.text = "📍 " + (display if display != "" else map_id)
 
 func learned_visible() -> bool:
 	return _learned != null and _learned.visible
@@ -118,6 +134,11 @@ func _call_delayed(callable: Callable, seconds: float) -> void:
 func refresh() -> void:
 	if _clock == null:
 		return
+	var map_id: String = main.current_map_id() if main != null else ""
+	if map_id != _map_id_seen:
+		_map_id_seen = map_id
+		_map_name.text = "📍 " + map_id
+		_fetch_map_name(map_id)
 	var s := Game.snapshot
 	var weather := str(WEATHER_NAMES.get(str(s.get("weather", "sun")), s.get("weather", "sun")))
 	_clock.text = "第 %d 天  %02d:%02d  %s" % [
@@ -209,13 +230,26 @@ func _build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	# Top-left: current map name above the mini-map. Doors change the whole
+	# scene, so a permanent place name is the cheapest cure for "where am I?".
+	var map_box := PanelContainer.new()
+	map_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1)))
+	map_box.anchor_left = 0.0; map_box.anchor_top = 0.0
+	map_box.anchor_right = 0.0; map_box.anchor_bottom = 0.0
+	map_box.offset_left = 12; map_box.offset_top = 12
+	map_box.offset_right = 168; map_box.offset_bottom = 48
+	map_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(map_box)
+	_map_name = U.label(_font, "📍 …", 15, U.PAPER_LIGHT)
+	map_box.add_child(_map_name)
+
 	# Top-left: mini-map (clickable).
 	var mini_frame := PanelContainer.new()
 	mini_frame.add_theme_stylebox_override("panel", opaque_wood_box())
 	mini_frame.anchor_left = 0.0; mini_frame.anchor_top = 0.0
 	mini_frame.anchor_right = 0.0; mini_frame.anchor_bottom = 0.0
-	mini_frame.offset_left = 12; mini_frame.offset_top = 12
-	mini_frame.offset_right = 168; mini_frame.offset_bottom = 116
+	mini_frame.offset_left = 12; mini_frame.offset_top = 52
+	mini_frame.offset_right = 168; mini_frame.offset_bottom = 156
 	mini_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(mini_frame)
 	_mini = Minimap.new()

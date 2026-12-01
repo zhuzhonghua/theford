@@ -35,7 +35,10 @@
                       (faceset = "assets/lsw/Faces/Actor/Character/Villager3/Faceset.png"))
                     (forester
                       (spritesheet = "assets/na/Actor/Character/Villager4/SpriteSheet.png")
-                      (faceset = "assets/lsw/Faces/Actor/Character/Villager4/Faceset.png"))))
+                      (faceset = "assets/lsw/Faces/Actor/Character/Villager4/Faceset.png"))
+                    (ferryman
+                      (spritesheet = "assets/na/Actor/Character/Villager5/SpriteSheet.png")
+                      (faceset = "assets/lsw/Faces/Actor/Character/Villager5/Faceset.png"))))
     ;; music: key -> path
     (music = (table
                (village = "assets/na/Audio/Musics/4 - Village.ogg")))
