@@ -62,6 +62,7 @@ func build(map_id: String, layout: Variant) -> Node2D:
 	if rows.is_empty():
 		push_error("[procedural] empty layout for " + map_id)
 		return null
+	var width_cells := str(rows[0]).length()
 
 	var world := Node2D.new()
 	world.name = "World"
@@ -110,6 +111,9 @@ func build(map_id: String, layout: Variant) -> Node2D:
 		hint.texture = load(PORTAL_HINT)
 		hint.modulate = Color(1, 0.85, 0.25, 1)
 		hint.position = Vector2(0, -12)
+		# Doors sit on a wall, so the arrow points away from the map: a door in the
+		# west third leads out to the left, everything else to the right.
+		hint.flip_h = int(p[1]) < width_cells / 2
 		hint.z_index = 10
 		marker.add_child(hint)
 

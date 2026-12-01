@@ -39,7 +39,7 @@
                    (table (id = 'to-smithy) (to = 'smithy)
                           (at = "smithy:door") (label = "铁匠铺"))
                    (table (id = 'to-grove) (to = 'grove)
-                          (at = "grove:entry") (label = "雾林小径"))))
+                          (at = "grove:gate-to-village") (label = "雾林小径"))))
       (npcs = '("smith" "apothecary" "innkeeper" "axun")))
     (smithy
       (name = "铁匠铺")
@@ -64,13 +64,13 @@
       (width = 28)
       (height = 20)
       (sign-text = "林间木牌：雾里有渡船的旧缆绳痕迹，往东能回渡口村。")
-      (anchors = '("entry" "center" "exit" "watcher" "watcher-near" "sign"
-                   "gate-1" "ore-1" "ore-2" "ancient-tree"))
+      (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
+                   "gate-to-village" "gate-to-glade" "ore-1" "ore-2" "ancient-tree"))
       (portals = (list
-                   (table (id = 'to-village) (to = 'village)
-                          (at = "village:riverbank") (label = "渡口村"))
-                   (table (id = 'to-glade) (to = 'glade)
-                          (at = "glade:entry") (label = "林间空地"))))
+                   (table (id = 'to-village) (to = 'village) (side = "west")
+                          (at = "village:grove-gate") (label = "渡口村"))
+                   (table (id = 'to-glade) (to = 'glade) (side = "east")
+                          (at = "glade:gate-to-grove") (label = "林间空地"))))
       (npcs = '("forester")))
     ;; Second generated map: a different seed and size, reached through the
     ;; grove's gate. Its only portal returns to the grove's exit anchor.
@@ -84,13 +84,13 @@
       (width = 24)
       (height = 16)
       (sign-text = "空地木牌：雾散时能看到河对岸的集市灯火。")
-      (anchors = '("entry" "center" "exit" "sign" "ore-1" "ore-2" "ancient-tree"
-                   "gate-1"))
+      (anchors = '("entry" "center" "sign" "ore-1" "ore-2" "ancient-tree"
+                   "gate-to-grove" "gate-to-oldford"))
       (portals = (list
-                   (table (id = 'to-grove) (to = 'grove)
-                          (at = "grove:exit") (label = "雾林小径"))
-                   (table (id = 'to-oldford) (to = 'oldford)
-                          (at = "oldford:entry") (label = "旧渡口"))))
+                   (table (id = 'to-grove) (to = 'grove) (side = "west")
+                          (at = "grove:gate-to-glade") (label = "雾林小径"))
+                   (table (id = 'to-oldford) (to = 'oldford) (side = "east")
+                          (at = "oldford:gate-to-glade") (label = "旧渡口"))))
       (npcs = '()))
     ;; Third generated map: a different seed/size, reached from the glade.
     ;; Its resident is the old ferryman, whose schedule lives on this map;
@@ -105,11 +105,11 @@
       (width = 26)
       (height = 18)
       (sign-text = "旧渡口木牌：上游的旧码头，渡船早就停了。往南回林间空地，往北是废弃的栈桥。")
-      (anchors = '("entry" "center" "exit" "watcher" "watcher-near" "sign"
-                   "ore-1" "ore-2" "ancient-tree"))
+      (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
+                   "gate-to-glade" "ore-1" "ore-2" "ancient-tree"))
       (portals = (list
-                   (table (id = 'to-glade) (to = 'glade)
-                          (at = "glade:exit") (label = "林间空地"))))
+                   (table (id = 'to-glade) (to = 'glade) (side = "west")
+                          (at = "glade:gate-to-oldford") (label = "林间空地"))))
       (npcs = '("ferryman")))))
 
 ;; The map the player is currently on. Starts in the village; walking into a

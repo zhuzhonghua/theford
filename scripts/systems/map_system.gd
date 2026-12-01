@@ -8,7 +8,11 @@ const TREE_REGION := Rect2(0, 32, 48, 48)
 ## cached. Scene instances are still dropped on exit (dormant maps unload), and
 ## all durable state stays in Scheme. KEEP_MAPS mirrors the streaming budget.
 const KEEP_MAPS := 8
+const FADE_OUT := 0.16
+const FADE_IN := 0.18
+const FADE_LAYER := 70   # above the HUD (15), the panels (25-28) and model errors (60)
 var _traveling := false
+var _fade: ColorRect = null
 var _layout_cache := {}   # map id -> layout Array from game:map-layout
 var _layout_lru := []     # oldest first
 
@@ -22,14 +26,24 @@ func transitioning() -> bool:
 ## Portals are walkable spots; stepping onto one asks Scheme where it leads and
 ## swaps the whole map instance. The old map's villagers are simply unloaded
 ## (dormant); on the new map each villager is placed at its schedule anchor.
+##
+## A swap is a one-frame hard cut, so travel is played as a beat instead: cover
+## the screen, freeze the player (player.gd reads `transitioning()`), let the
+## Scheme answer land behind the cover, swap, then reveal on the new map. The
+## arrival anchor sits beside the door that leads back, so the reveal never shows
+## the player standing in grass with no door in sight.
 
 func enter_portal(portal_id: String) -> void:
 	Modals.close_all()
+	_traveling = true
+	await _cover()
 	var result: Variant = await Game.call_async("game:enter-portal", [portal_id])
 	if not (result is Array and result.size() >= 2):
 		push_warning("[portal] bad reply for " + portal_id)
 		main._portal_traveling = false
 		main._portal_wait_release = true
+		await _reveal()
+		_traveling = false
 		return
 	var target_map := str(result[0])
 	var target_at := str(result[1])
@@ -37,7 +51,39 @@ func enter_portal(portal_id: String) -> void:
 	# Do not bounce straight back while a direction is still held. Releasing the
 	# movement keys rearms portals; no timing-dependent cooldown is involved.
 	main._portal_wait_release = true
+	await _reveal()
+	_traveling = false
 	main._portal_traveling = false
+
+## The cover is built on first trip, like the weather fog: a system owns the
+## overlay it needs instead of another scene node nobody remembers to update.
+func _fade_rect() -> ColorRect:
+	if _fade == null:
+		var layer := CanvasLayer.new()
+		layer.name = "MapFade"
+		layer.layer = FADE_LAYER
+		main.add_child(layer)
+		_fade = ColorRect.new()
+		_fade.name = "Cover"
+		_fade.color = Color(0.04, 0.05, 0.05, 0.0)
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(_fade)
+	return _fade
+
+func _cover() -> void:
+	var rect := _fade_rect()
+	rect.visible = true
+	var tw := create_tween()
+	tw.tween_property(rect, "color:a", 1.0, FADE_OUT)
+	await tw.finished
+
+func _reveal() -> void:
+	var rect := _fade_rect()
+	var tw := create_tween()
+	tw.tween_property(rect, "color:a", 0.0, FADE_IN)
+	await tw.finished
+	rect.visible = false
 
 ## Replace the live map instance with `map_id`'s scene and drop the main.player at
 ## `at` ("map:anchor"). Rebuilds all per-map state (walkability, anchors,
@@ -102,6 +148,7 @@ func switch_map(map_id: String, at: String) -> void:
 	var anchor_name := at.get_slice(":", 1) if at.contains(":") else at
 	if main.player != null and main._anchors.has(anchor_name):
 		main.player.position = main._anchors[anchor_name]
+		_snap_camera()
 	place_npcs_on_entry()
 	main.world_sys._check_anchors()
 	Game.send("game:people")
@@ -195,3 +242,12 @@ func setup_camera() -> void:
 func fit_zoom() -> float:
 	var vp := get_viewport().get_visible_rect().size
 	return clampf(floorf(minf(vp.y / (TILE * 13.0), vp.x / (TILE * 20.0))), 2.0, 4.0)
+
+## Framed before the cover lifts: the camera lives on the player, so a swap that
+## left it a beat behind would slide the whole map into place as you walked.
+func _snap_camera() -> void:
+	var cam := main.player.get_node_or_null("Camera2D") as Camera2D
+	if cam == null:
+		return
+	cam.make_current()
+	cam.reset_smoothing()

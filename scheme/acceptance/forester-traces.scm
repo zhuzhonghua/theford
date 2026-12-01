@@ -15,7 +15,8 @@
     (list "assert-quest" "forester-traces" "not-offered")
     (list "assert-xp" "0")
 
-    (list "note" "从河滩往右走进雾林小径，守林人按日程站在 watcher" "2.4")
+    (list "note" "从河滩沿村道走到村东入口，再按方向键走进雾林小径" "2.4")
+    (list "walk" "grove-gate")
     (list "move" "move_right" "grove")
     (list "assert-map" "grove")
     (list "assert-npc" "forester" "watcher")
@@ -58,8 +59,8 @@
     (list "press" "J")
 
     (list "note" "原路走出雾林回村，支线不影响主线与过图" "2.4")
-    (list "walk" "exit")
-    (list "move" "move_right" "village")
+    (list "walk" "gate-to-village")
+    (list "move" "move_left" "village")
     (list "assert-map" "village")
     (list "gm" "speed 1")
     (list "note" "验收完成：程序化地图上的支线可接、可做、可交、可记入日志" "2.0")))

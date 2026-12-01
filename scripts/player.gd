@@ -41,6 +41,11 @@ func _physics_process(delta: float) -> void:
 	if scripted:
 		_step_scripted(delta)
 		return
+	# Map travel owns the sprite for its fade beat: without this the player keeps
+	# sliding off the arrow while the destination is still being resolved.
+	if main != null and main.map_sys != null and main.map_sys.transitioning():
+		_animate(delta, false)
+		return
 	var dir := Vector2.ZERO
 	if Input.is_action_pressed("move_left"):
 		dir.x -= 1

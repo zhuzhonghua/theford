@@ -15,9 +15,11 @@
 ;; All of it marshals to GDScript Arrays (lists of strings/numbers).
 ;;
 ;; The middle corridor (mid-1 .. mid+1) never gets a wall or a tree, so the
-;; entry / centre / exit anchors stay connected for every seed. An anchor must
-;; never sit on a portal cell: standing there auto-travels on the next frame,
-;; so every portal gets its own "gate-N" approach anchor one cell to the left.
+;; entry / centre / exit anchors stay connected for every seed. A door sits on
+;; the wall that faces the neighbour it connects (`side` in the portal row, west
+;; or east), and every door gets its own approach anchor one tile inside, named
+;; after it ("gate-to-glade"). Travel data lands on that anchor, so a trip always
+;; puts the player beside the door that leads back.
 
 (require "game.util")
 (require "game.time")   ; u32 / imul: 32-bit helpers, no global RNG touched
@@ -178,15 +180,39 @@
         (list "ancient-tree" "ancient-tree" (car c) (cadr c))
         '())))
 
-(define (mg-portal-cells w mid n)
-  (let loop ((i 0) (acc '()))
-    (if (>= i n)
+;; Door cells come from data, not from declaration order: a portal row declares
+;; the wall it faces (`side` = "west" | "east"), and two doors on the same wall
+;; stack downwards by 3 tiles so they never share the corridor's row.
+(define (mg-door-cells portals w mid)
+  (let loop ((ps portals) (west 0) (east 0) (acc '()))
+    (if (null? ps)
         (reverse acc)
-        (loop (+ i 1)
-              (cons (cond ((= i 0) (list (- w 3) mid))
-                          ((= i 1) (list (- w 3) (+ mid 3)))
-                          (else (list 2 (+ mid 3))))
-                    acc)))))
+        (let* ((p (car ps))
+               (side (table-ref p 'side "east"))
+               (k (if (string=? side "west") west east))
+               (y (+ mid (* 3 k)))
+               (x (if (string=? side "west") 2 (- w 3))))
+          (loop (cdr ps)
+                (if (string=? side "west") (+ west 1) west)
+                (if (string=? side "west") east (+ east 1))
+                (cons (list side x y) acc))))))
+
+;; The approach cell of a door: one tile inside the map.
+(define (mg-gate-cell door)
+  (list (if (string=? (car door) "west") (+ (cadr door) 1) (- (cadr door) 1))
+        (caddr door)))
+
+(define (mg-door-anchor-cells doors)
+  (map mg-gate-cell doors))
+
+(define (mg-gate-anchors portals doors)
+  (let loop ((ps portals) (ds doors) (acc '()))
+    (if (null? ps)
+        (reverse acc)
+        (let* ((id (symbol->string (table-ref (car ps) 'id "")))
+               (g (mg-gate-cell (car ds))))
+          (loop (cdr ps) (cdr ds)
+                (cons (list (string-append "gate-" id) (car g) (cadr g)) acc))))))
 
 (define (mg-clear-cells rows cells w)
   (if (null? cells)
@@ -205,15 +231,6 @@
           ((string=? (car (car ps)) kind) (car ps))
           (else (loop (cdr ps))))))
 
-(define (mg-gate-anchors cells)
-  (let loop ((i 1) (cs (cdr cells)) (acc '()))
-    (if (null? cs)
-        (reverse acc)
-        (loop (+ i 1) (cdr cs)
-              (cons (list (string-append "gate-" (number->string i))
-                          (- (caar cs) 1) (cadar cs))
-                    acc)))))
-
 (define (mg-portal-rows portals cells)
   (let loop ((ps portals) (cs cells) (acc '()))
     (if (null? ps)
@@ -229,8 +246,6 @@
          (w (table-ref m 'width 28))
          (h (table-ref m 'height 20))
          (mid (quotient h 2))
-         (entry-x 2)
-         (exit-x (- w 4))
          (center-x (quotient w 2))
          (portals (map-portals id))
          ;; Density is per map: a clearing stays open, a wooded path is dense.
@@ -238,16 +253,21 @@
          (wall-count (table-ref m 'walls 12))
          (tree-count (table-ref m 'trees 6))
          (tree-ids (take-n *mg-tree-ids* tree-count))
-         (portal-cells (mg-portal-cells w mid (length portals)))
+         ;; Doors sit on the wall their `side` names; `entry` is the west-side
+         ;; resting spot two rows below the corridor, so a villager sleeping
+         ;; there never stands on (or blocks) a door.
+         (doors (mg-door-cells portals w mid))
+         (door-cells (map (lambda (d) (list (cadr d) (caddr d))) doors))
+         (gate-cells (mg-door-anchor-cells doors))
+         (entry-cell (list 2 (+ mid 2)))
          (watch-cell (list center-x (- mid 2)))
-         (gate-cells (map (lambda (c) (list (- (car c) 1) (cadr c)))
-                          (cdr portal-cells)))
-         (reserved (mg-pair-cells (cons watch-cell
-                                        (append portal-cells gate-cells))))
+         (reserved (mg-pair-cells (append (list watch-cell entry-cell)
+                                         door-cells gate-cells)))
          (carved (mg-carve (mg-blank-rows w h) w h mid seed wall-count))
          ;; Reserved cells are cleared and never given a wall, tree or ore.
          (rows (mg-clear-cells (car carved)
-                               (cons watch-cell (append portal-cells gate-cells)) w))
+                               (append (list watch-cell entry-cell)
+                                       door-cells gate-cells) w))
          (sign-text (table-ref m 'sign-text "林间木牌：雾里有渡船的旧缆绳痕迹。"))
          (ancient (mg-ancient-prop rows w h mid (cdr carved) reserved))
          (props (append (mg-props rows w h mid (cdr carved) sign-text reserved tree-ids)
@@ -267,14 +287,13 @@
                               '()
                               (list (list "ancient-tree" (caddr ancient) (cadddr ancient))))))
     (list rows
-          (append (list (list "entry" entry-x mid)
-                        (list "center" center-x mid)
-                        (list "exit" exit-x mid))
+          (append (list (list "entry" (car entry-cell) (cadr entry-cell))
+                        (list "center" center-x mid))
                   npc-anchors
                   sign-anchors
                   ancient-anchors
-                  (mg-gate-anchors portal-cells))
-          (mg-portal-rows portals portal-cells)
+                  (mg-gate-anchors portals doors))
+          (mg-portal-rows portals door-cells)
           props
           (table-ref m 'theme "forest"))))
 

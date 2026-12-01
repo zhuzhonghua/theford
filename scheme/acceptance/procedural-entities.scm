@@ -15,8 +15,10 @@
     (list "assert-map" "grove")
     ;; 墙格现在长成树（107 棵），道具再加 6 棵：总数固定来自 seed
     (list "assert-group-count" "obstacle" "107")
-    (list "note" "先去读木牌：走到旁边按 E，文字来自地图数据不是脚本" "2.0")
-    (list "walk-interact")
+    ;; walk-interact 挑的是最近的可互动物，落点旁的矿石会抢在前面，所以先走到牌子边
+    (list "note" "先去读木牌：走到牌子旁边按 E，文字来自地图数据不是脚本" "2.0")
+    (list "walk" "sign")
+    (list "press" "E")
     (list "assert-log" "雾里有渡船的旧缆绳痕迹")
     (list "note" "GM 给一把斧头并装备，然后走到树旁按 F 砍第一下" "2.0")
     (list "gm" "give axe 1")
@@ -35,8 +37,8 @@
     (list "walk" "ore-2")
     (list "assert-bag" "item/material/ore" "2")
     (list "note" "回村，结束这一批" "1.6")
-    (list "walk" "exit")
-    (list "move" "move_right" "village")
+    (list "walk" "gate-to-village")
+    (list "move" "move_left" "village")
     (list "assert-map" "village")
     (list "gm" "speed 1")
     (list "note" "验收完成：生成图上的树、木牌、矿石都接进了原有机制" "2.0")))
