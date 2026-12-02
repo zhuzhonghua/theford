@@ -27,6 +27,16 @@ var _rows: Array = []
 var _loading := false
 var _reload_queued := false
 var _busy := false
+## Painted rows: [{id, needs, button, icon}]. Rebuilt only when the recipe set
+## changes; snapshot refreshes rewrite these in place, so the button under the
+## pointer is never freed and re-created (which made it blink).
+var _widgets: Array = []
+var _painted_ids: Array = []
+var _empty_note: Label = null
+## Last bag snapshot the panel asked Scheme about. snapshot_changed fires
+## several times a second even when nothing moved; comparing this skips the
+## redundant round trips (and the repaint work they cause).
+var _last_bag: Variant = null
 
 func setup_with_main(font: Font, main_node: Node) -> void:
 	_main = main_node
@@ -47,6 +57,7 @@ func open(station: String) -> void:
 		return
 	_station = station
 	_station_name = station
+	_last_bag = null
 	is_open = true
 	visible = true
 	Modals.push(self)
@@ -72,8 +83,13 @@ func verb_hint() -> String:
 	return "E / Esc 关闭打造台" if is_open else ""
 
 func _on_snapshot_changed() -> void:
-	if is_open:
-		_load()
+	if not is_open:
+		return
+	var bag: Variant = Game.snapshot.get("bag", [])
+	if bag == _last_bag:
+		return
+	_last_bag = bag
+	_load()
 
 func _on_bridge_ready(_llm: bool) -> void:
 	if is_open:
@@ -149,6 +165,17 @@ func recipe_ids() -> Array:
 func row_count() -> int:
 	return _rows.size()
 
+## Rows actually mounted under the panel content. `row_count()` alone reads the
+## Scheme view, so it stayed green even when the rows were never added to the
+## tree (the panel painted nothing).
+func painted_rows() -> int:
+	var n := 0
+	for widget in _widgets:
+		var root: Control = widget["root"]
+		if root != null and root.get_parent() == _content:
+			n += 1
+	return n
+
 func can_make(recipe_id: String) -> bool:
 	for row in _rows:
 		if row is Array and row.size() >= 6 and str(row[0]) == recipe_id:
@@ -163,6 +190,16 @@ func needs_text(recipe_id: String) -> String:
 		if row is Array and row.size() >= 5 and str(row[0]) == recipe_id:
 			return _needs_text(row[4])
 	return ""
+
+## Instance id of the row's button. A snapshot refresh must keep the same
+## button alive (repaint in place); rebuilding it is what made the old button
+## blink while the pointer sat on it.
+func button_id(recipe_id: String) -> int:
+	for widget in _widgets:
+		if str(widget["id"]) == recipe_id:
+			var button: Button = widget["button"]
+			return button.get_instance_id()
+	return 0
 
 ## Sprite keys still without a texture (loading or a bad catalog path).
 ## Rows are reshaped to the bag's [type, count, name, sprite] view so both
@@ -186,18 +223,57 @@ func _render() -> void:
 	if not is_open or _content == null:
 		return
 	_title.text = "%s · 打造" % (_station_name if _station_name != "" else "打造")
+	var ids := recipe_ids()
+	if ids == _painted_ids and (not ids.is_empty() or _empty_note != null):
+		_update_rows()
+		return
+	_rebuild()
+
+func _rebuild() -> void:
 	PanelUtil.clear(_content)
+	_widgets.clear()
+	_empty_note = null
+	_painted_ids = recipe_ids()
 	if _rows.is_empty():
-		_content.add_child(PanelUtil.label(_font, "这里没有可打造的东西。", 18))
+		_empty_note = PanelUtil.label(_font, "这里没有可打造的东西。", 18)
+		_content.add_child(_empty_note)
 		return
 	for row in _rows:
 		if row is Array and row.size() >= 6:
-			_content.add_child(_recipe_block(row))
+			var widget := _recipe_block(row)
+			_widgets.append(widget)
+			_content.add_child(widget["root"])
 	_content.add_child(PanelUtil.label(_font,
 			"材料够时点「制作」 · 做出来的工具/武器在背包里点一下装到手上（影响 F）",
 			16, Color(0.38, 0.27, 0.16)))
 
-func _recipe_block(row: Array) -> Control:
+## Rewrite counts and enabled state on the existing rows.
+func _update_rows() -> void:
+	for widget in _widgets:
+		var row := _row_by_id(str(widget["id"]))
+		if row.is_empty():
+			continue
+		var can := bool(row[5])
+		var needs: Label = widget["needs"]
+		needs.text = _needs_text(row[4])
+		needs.add_theme_color_override("font_color",
+				PanelUtil.GREEN if can else PanelUtil.FRAME)
+		var button: Button = widget["button"]
+		button.disabled = not can
+		button.tooltip_text = _button_hint(str(row[1]), can)
+		var icon: TextureRect = widget["icon"]
+		icon.texture = _icon_cache.texture_for(str(row[2]), _on_icon_loaded)
+
+func _button_hint(display: String, can: bool) -> String:
+	return ("材料齐全，可以做一把%s" % display) if can else "材料不够"
+
+func _row_by_id(recipe_id: String) -> Array:
+	for row in _rows:
+		if row is Array and row.size() >= 6 and str(row[0]) == recipe_id:
+			return row
+	return []
+
+func _recipe_block(row: Array) -> Dictionary:
 	var recipe_id := str(row[0])
 	var display := str(row[1])
 	var sprite := str(row[2])
@@ -206,25 +282,23 @@ func _recipe_block(row: Array) -> Control:
 	var block := HBoxContainer.new()
 	block.add_theme_constant_override("separation", 12)
 
+	# A framed slot that stays put while the texture loads: swapping the
+	# TextureRect's texture later is a repaint, not a rebuild.
+	var slot := Panel.new()
+	slot.custom_minimum_size = Vector2(52, 52)
+	slot.add_theme_stylebox_override("panel", _slot_style())
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(52, 52)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 6.0
+	icon.offset_top = 6.0
+	icon.offset_right = -6.0
+	icon.offset_bottom = -6.0
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.texture = _icon_cache.texture_for(sprite, _on_icon_loaded)
-	if icon.texture == null:
-		var missing := Panel.new()
-		missing.custom_minimum_size = Vector2(52, 52)
-		missing.add_theme_stylebox_override("panel", _slot_style())
-		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		icon.offset_left = 6.0
-		icon.offset_top = 6.0
-		icon.offset_right = -6.0
-		icon.offset_bottom = -6.0
-		missing.add_child(icon)
-		block.add_child(missing)
-	else:
-		block.add_child(icon)
+	slot.add_child(icon)
+	block.add_child(slot)
 
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -238,10 +312,11 @@ func _recipe_block(row: Array) -> Control:
 	var button := PanelUtil.make_button("制作", _font)
 	button.custom_minimum_size = Vector2(86, 40)
 	button.disabled = not can
-	button.tooltip_text = ("材料齐全，可以做一把%s" % display) if can else "材料不够"
+	button.tooltip_text = _button_hint(display, can)
 	button.pressed.connect(_on_craft_pressed.bind(recipe_id))
 	block.add_child(button)
-	return block
+	return {"id": recipe_id, "root": block, "needs": needs,
+			"button": button, "icon": icon}
 
 ## "铁矿石 3（有 1）· 木头 2（有 0）" — the counts the player can act on.
 func _needs_text(needs: Variant) -> String:
@@ -263,4 +338,4 @@ func _slot_style() -> StyleBoxFlat:
 
 func _on_icon_loaded() -> void:
 	if is_open:
-		_render()
+		_update_rows()

@@ -21,8 +21,10 @@ func texture_for(sprite: String, on_loaded: Callable) -> Texture2D:
 	_resolve(sprite, on_loaded)
 	return null
 
-## Sprite keys in `rows` that still have no texture: either loading or a bad
-## catalog path. Acceptance fails on a non-empty list.
+## Sprite keys in `rows` that still have no usable texture: either loading, a
+## bad catalog path, or a catalog rect that lands on a fully transparent tile
+## (which still loads as a Texture2D and used to pass as "the icon is fine").
+## Acceptance fails on a non-empty list.
 func missing(rows: Array) -> Array:
 	var out: Array = []
 	for entry in rows:
@@ -30,9 +32,21 @@ func missing(rows: Array) -> Array:
 		if sprite == "" or out.has(sprite):
 			continue
 		var hit: Dictionary = _cache.get(sprite, {})
-		if hit.get("texture", null) == null:
+		var texture: Texture2D = hit.get("texture", null)
+		if texture == null or _blank(texture):
 			out.append(sprite)
 	return out
+
+## True when every pixel of the texture is transparent.
+func _blank(texture: Texture2D) -> bool:
+	var image := texture.get_image()
+	if image == null:
+		return false
+	for y in range(image.get_height()):
+		for x in range(image.get_width()):
+			if image.get_pixel(x, y).a > 0.01:
+				return false
+	return true
 
 func _resolve(sprite: String, on_loaded: Callable) -> void:
 	var info: Variant = await Game.call_async("game:catalog-item", [sprite])

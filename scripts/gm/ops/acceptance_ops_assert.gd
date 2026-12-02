@@ -30,7 +30,9 @@ const OPS := {
 	"assert-craft-panel": "op_assert_craft_panel",
 	"assert-recipe": "op_assert_recipe",
 	"assert-craft-needs": "op_assert_craft_needs",
+	"assert-craft-rows": "op_assert_craft_rows",
 	"assert-craft-icons": "op_assert_craft_icons",
+	"assert-craft-button-stable": "op_assert_craft_button_stable",
 	"assert-dialog": "op_assert_dialog",
 	"assert-panel-item": "op_assert_panel_item",
 	"assert-panel-slots": "op_assert_panel_slots",
@@ -603,6 +605,18 @@ func op_assert_craft_needs(step: Array, ctx: Object) -> String:
 		return "材料行里没有「%s」：%s" % [needle_need, text_need]
 	return ""
 
+func op_assert_craft_rows(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-craft-rows 需要行数"
+	if ctx.main.craft_ui == null or not ctx.main.craft_ui.is_open:
+		return "打造面板没有打开"
+	var cr_want := int(step[1])
+	var cr_have: int = ctx.main.craft_ui.painted_rows()
+	ctx._current.text = "断言：面板上真的画了 %d 行" % cr_want
+	if cr_have != cr_want:
+		return "期望 %d 行在树上，实际 %d 行" % [cr_want, cr_have]
+	return ""
+
 func op_assert_craft_icons(step: Array, ctx: Object) -> String:
 	if ctx.main.craft_ui == null or not ctx.main.craft_ui.is_open:
 		return "打造面板没有打开"
@@ -615,6 +629,27 @@ func op_assert_craft_icons(step: Array, ctx: Object) -> String:
 		await ctx._pause(0.1)
 	if not craft_missing.is_empty():
 		return "缺图标：" + ", ".join(craft_missing)
+	return ""
+
+## The panel repaints on snapshot_changed several times a second. This asserts
+## the row's button survives one of those refreshes unchanged, which is the
+## regression guard for the hover blink (old code rebuilt the button each time).
+func op_assert_craft_button_stable(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-craft-button-stable 需要配方 id"
+	if ctx.main.craft_ui == null or not ctx.main.craft_ui.is_open:
+		return "打造面板没有打开"
+	var recipe := str(step[1])
+	var before: int = ctx.main.craft_ui.button_id(recipe)
+	ctx._current.text = "断言：快照刷新不重建「%s」按钮" % recipe
+	if before == 0:
+		return "找不到配方按钮：%s" % recipe
+	await ctx._pause(0.35)
+	var after: int = ctx.main.craft_ui.button_id(recipe)
+	if after == 0:
+		return "刷新后按钮消失：%s" % recipe
+	if before != after:
+		return "按钮被重建（会闪）：%s" % recipe
 	return ""
 
 func op_assert_dialog(step: Array, ctx: Object) -> String:

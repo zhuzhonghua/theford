@@ -78,8 +78,9 @@
                (item:meat
                  (path = "assets/na/Items/Food/Meat.png"))
                (item:sword
-                 (path = "assets/na/Backgrounds/Tilesets/TilesetElement.png")
-                 (rect = '(240 16 16 16)))))))
+                 (path = "assets/na/Items/Tool/Sword.png"))
+               (item:iron-axe
+                 (path = "assets/na/Items/Tool/IronAxe.png"))))))
 
 ;; (catalog-section key) — the table for a top-level section, or #f.
 (define (catalog-section key)

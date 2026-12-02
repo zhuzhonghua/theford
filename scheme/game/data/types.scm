@@ -44,11 +44,19 @@
       (name = "斧头")
       (tags = '("tool:axe"))
       (sprite = "item:axe")
-      ;; Craftable at the anvil: station + makeup make this row a recipe.
-      (station = 'anvil)
-      (makeup = '((item/material/log 2) (item/material/ore 1)))
       (props = (table
                  (power = 3))))
+    ;; Reforging at the anvil: the plain axe is the base, not a thing you must
+    ;; build from scratch. A wooden handle plus iron turns it into a better
+    ;; tool, so the recipe can never ask for wood the player cannot cut yet.
+    (item/tool/iron-axe
+      (name = "铁斧")
+      (tags = '("tool:axe" "tool:iron-axe"))
+      (sprite = "item:iron-axe")
+      (station = 'anvil)
+      (makeup = '((item/tool/axe 1) (item/material/log 1) (item/material/ore 2)))
+      (props = (table
+                 (power = 4))))
     (item/material
       (name = "material")
       (tags = '("material")))
