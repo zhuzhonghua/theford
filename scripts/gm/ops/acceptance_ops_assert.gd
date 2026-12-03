@@ -10,6 +10,7 @@ const OPS := {
 	"assert-quest": "op_assert_quest",
 	"assert-quest-progress": "op_assert_quest_progress",
 	"assert-xp": "op_assert_xp",
+	"assert-level": "op_assert_level",
 	"assert-quest-panel": "op_assert_quest_panel",
 	"assert-quest-panel-state": "op_assert_quest_panel_state",
 	"assert-quest-panel-text": "op_assert_quest_panel_text",
@@ -45,6 +46,7 @@ const OPS := {
 	"assert-container-slots": "op_assert_container_slots",
 	"assert-container-icons": "op_assert_container_icons",
 	"assert-hp": "op_assert_hp",
+	"assert-hp-max": "op_assert_hp_max",
 	"assert-hp-at-most": "op_assert_hp_at_most",
 	"assert-game-over": "op_assert_game_over",
 	"assert-creature-count": "op_assert_creature_count",
@@ -53,6 +55,7 @@ const OPS := {
 	"assert-log": "op_assert_log",
 	"assert-story-fact": "op_assert_story_fact",
 	"assert-hud-message": "op_assert_hud_message",
+	"assert-levelup": "op_assert_levelup",
 	"assert-ui-panel": "op_assert_ui_panel",
 	"assert-log-panel-text": "op_assert_log_panel_text",
 	"assert-map-panel-items": "op_assert_map_panel_items",
@@ -145,6 +148,30 @@ func op_assert_xp(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：经验 %d" % want_xp
 	if have_xp != want_xp:
 		return "经验期望 %d，实际 %d" % [want_xp, have_xp]
+	return ""
+
+## The level is derived by Scheme from the xp curve; this reads the field the
+## quest log reply carries (index 3).
+func op_assert_level(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-level 缺少等级"
+	var view: Variant = await Game.call_async("game:quests", [])
+	var have_level := int(view[3]) if view is Array and view.size() >= 4 else -1
+	var want_level := int(step[1])
+	ctx._current.text = "断言：等级 %d" % want_level
+	if have_level != want_level:
+		return "等级期望 %d，实际 %d" % [want_level, have_level]
+	return ""
+
+func op_assert_hp_max(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-hp-max 缺少生命上限"
+	var view: Variant = await Game.call_async("game:hp", [])
+	var have_max := int(view[1]) if view is Array and view.size() >= 2 else -1
+	var want_max := int(step[1])
+	ctx._current.text = "断言：生命上限 = " + str(want_max)
+	if have_max != want_max:
+		return "生命上限期望 %s，实际 %s" % [str(want_max), str(have_max)]
 	return ""
 
 func op_assert_quest_panel(step: Array, ctx: Object) -> String:
@@ -951,6 +978,20 @@ func op_assert_hud_message(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：消息栈含 " + needle_hud
 	if not needle_hud in ctx.main.hud_bar.messages_text():
 		return "消息栈未包含：" + needle_hud
+	return ""
+
+func op_assert_levelup(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-levelup 缺少文本"
+	if ctx.main.hud_bar == null:
+		return "HUD 不可用"
+	var needle_lv := str(step[1])
+	ctx._current.text = "断言：升级卡片 " + needle_lv
+	var card: String = str(ctx.main.hud_bar.levelup_text())
+	if card == "":
+		return "升级卡片没有显示（期望包含 " + needle_lv + "）"
+	if not needle_lv in card:
+		return "升级卡片为「%s」，未包含 %s" % [card, needle_lv]
 	return ""
 
 func op_assert_ui_panel(step: Array, ctx: Object) -> String:

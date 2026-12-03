@@ -19,6 +19,7 @@
 
 (require "game.util")
 (require "game.entities")
+(require "game.progress")
 (require "game.rules")
 
 (define player-id 'player)
@@ -34,7 +35,9 @@
         (player-max-hp))))
 
 (define (player-max-hp)
-  (type-hp 'actor/person/player))
+  ;; The body grows with the level curve (data/progress.scm), so a level-up is
+  ;; a real max-hp change rather than a separate stat the HUD has to add up.
+  (progress:max-hp))
 
 (define (player-down?)
   (<= (player-hp) 0))

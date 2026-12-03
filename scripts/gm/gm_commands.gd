@@ -54,6 +54,7 @@ const HELP := "GM 指令（F8 开关）:
   story place <anchor>      覆盖玩家所在锚点（调试用）
   story fact <key> <value>  写一个非保护 fact（调试用）
   give ore 3                往背包塞物品（调试用；ore/log/axe 可简写）
+  xp 40                     加经验（调试用；跨过阈值会升级并回满生命）
   learn smith village 炉火真旺  往 learned 缓存塞一句台词（调试传闻传播用）
   equip axe                 把背包里的斧头装备到手上（影响 F 动词）
   unequip                   卸下手中工具（物品留在背包里）
@@ -61,6 +62,7 @@ const HELP := "GM 指令（F8 开关）:
   load fell-tree            验收：开箱拿斧 → 两下砍树 → 树桩 → 再生
   load equipment            验收：装备斧头 F 生效、卸下后 F 无效
   load quests              验收：双任务并行 → J 日志 → xp/奖励
+  load level               验收：经验 → 等级 → 生命上限/挥击 → 升级回满
    load read-sign            验收：E 阅读村口木牌
   load inventory-panel      验收：开箱拿斧 → I 开面板 → 入包即时刷新
   load reload-scene         验收：砍树留桩 → reload → 树与场景恢复、站位不变
@@ -72,7 +74,7 @@ LLM 会把它翻译成上面的一条指令再执行。"
 
 const GM_COMMANDS := ["state", "time", "day", "speed", "weather", "people", "npc",
 		"tp", "goto", "anchors", "talk", "reload", "bag", "give", "equip", "unequip",
-		"hp", "hurt", "heal", "restart", "slime", "quest", "volume", "quality", "nl", "prompt",
+		"hp", "hurt", "heal", "xp", "restart", "slime", "quest", "volume", "quality", "nl", "prompt",
 		"save", "loadgame", "story", "mod", "learn"]
 
 ## Short names the GM `give` command accepts; anything else is treated as a
@@ -159,6 +161,7 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"hp": return await _hp()
 		"hurt": return await _hurt(rest)
 		"heal": return await _heal()
+		"xp": return await _xp(rest)
 		"restart": return await _restart()
 		"slime": return _move_slime(rest)
 	return "未知指令：%s（help 查看）" % cmd
@@ -624,6 +627,20 @@ func _heal() -> String:
 	await Game.call_async("game:debug-heal", [])
 	Game.send("game:hp")
 	return "生命恢复至 %d/%d" % [max_hp, max_hp]
+
+## Deterministic experience for acceptance/GM. The level is always derived by
+## Scheme (data/progress.scm), never written here; a threshold crossing goes
+## through the same reward path a quest uses.
+func _xp(args: PackedStringArray) -> String:
+	if args.is_empty():
+		return "用法：xp <点数>（如 xp 40）"
+	var n := int(args[0])
+	var view: Variant = await Game.call_async("game:debug-xp", [n])
+	Game.send("game:quests")
+	Game.send("game:hp")
+	var xp_total := int(view[0]) if view is Array and view.size() >= 1 else 0
+	var level := int(view[1]) if view is Array and view.size() >= 2 else 1
+	return "经验 +%d → 共 %d（Lv.%d）" % [n, xp_total, level]
 
 func _restart() -> String:
 	await main.runtime._restart_game()

@@ -23,7 +23,8 @@
 ;;   game:debug-advance         (gm.scm) advance N minutes, returns game:status
 ;;   game:debug-set-weather     (gm.scm) pin/clear weather, returns game:status
 ;;   game:status                (here) quest text + ore carried + clock + weather
-;;   game:quests                (quest.scm) xp + completions + quest log rows
+;;   game:quests                (quest.scm) xp + completions + quest log rows + growth
+;;   game:debug-xp n            (progress.scm) deterministic xp (GM/acceptance)
 ;;   game:quest-target id       (quest.scm) E interaction advances a target objective
 ;;   game:people                (here) id + current anchor + activity per npc
 ;;   game:gm-plan text          (gm.scm) LLM turns free text into one GM command
@@ -63,6 +64,7 @@
 ;;   data/dialogue.scm shared talk text: topic labels, utterances, prompt template
 ;;   data/rumor.scm    which line may be retold by which villager, and how
 ;;   data/quests.scm  quest definitions: objectives + stages + rewards (two chains)
+;;   data/progress.scm  growth curve: xp threshold -> level / max hp / swing power
 ;;   data/people.scm  roster: names, personas, canned lines, schedules (see npcs.scm)
 ;;   data/rules.scm   rule table: host selector + condition tree + effect list
 ;;   data/story.scm   story beats, facts and invariants (three-act narrative)
@@ -77,6 +79,7 @@
 ;;   gm.scm     optional debug module: deterministic clock/weather, NL->command
 ;;   npcs.scm   npc lookups (display/persona/lines/schedule) over data/people.scm
 ;;   quest.scm  multi-quest state machine, objectives, rewards/xp, history
+;;   progress.scm  player growth: xp -> level -> max hp / swing power
 ;;   time.scm   clock + weather: tick counter, calendar, seeded weather, PRNG
 ;;   talk.scm   topic menu, greetings, prompt building, learned lines
 ;;   story.scm  story/fact engine: when -> say/fact/scene, seen.*, invariants
@@ -98,6 +101,7 @@
 (require "game.time")
 (require "game.llm")
 (require "game.npcs")
+(require "game.progress")
 (require "game.quest")
 (require "game.story")
 (require "game.talk")
@@ -151,6 +155,7 @@
 (define *data-modules*
   '("game.data.world"
     "game.data.types"
+    "game.data.progress"
     "game.data.maps"
     "game.data.catalog"
     "game.data.dialogue"
@@ -177,6 +182,7 @@
   (rebuild-rules!)
   (reset-effects!)
   (report-schedule-problems)
+  (progress:reset!)
   (reset-quest!)
   (reset-talk!)
   ;; Story facts depend on quest state and the clock, so reset after those;

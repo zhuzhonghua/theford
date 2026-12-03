@@ -17,9 +17,10 @@
 ;; The engine tracks all three through the same `progress` slot; only the
 ;; intent that fills it differs (give / talk / target).
 ;;
-;; Rewards are granted on entering a stage with a `reward` field: xp is added
-;; to the shared player counter and items go into the same bag every pickup
-;; uses. A `complete` stage bumps a counter the shell watches for a jingle.
+;; Rewards are granted on entering a stage with a `reward` field: the xp value
+;; goes to the player's growth counter (progress.scm owns the level curve) and
+;; items go into the same bag every pickup uses. A `complete` stage bumps a
+;; counter the shell watches for a jingle.
 ;;
 ;; Public surface used by talk.scm / main.scm / the bridge:
 ;;   quest-text          combined HUD description of all live quests
@@ -27,17 +28,17 @@
 ;;   quest-for-npc       quest id whose giver is this npc, or #f
 ;;   qtext/qstate-sym/qtopics/qobjective-carried   quest-scoped views
 ;;   apply-intent-for    (status . reason) for accept | give | chat/talk | target
-;;   reset-quest!        back to every quest's start, xp and completions zero
-;;   game:quests         (xp completions rows) for the quest log UI
+;;   reset-quest!        back to every quest's start; completions zero
+;;   game:quests         (xp completions rows level xp-in-level need power max-hp)
 
 (require "game.util")
 (require "game.data.quests")
 (require "game.inventory")
+(require "game.progress")
 
 ;; ---- per-quest state --------------------------------------------------------
 
 (define *quests-state* '())   ; alist: quest-id -> state hash
-(define *xp* 0)
 (define *quest-completions* 0)
 
 (define (valid-quest? id)
@@ -224,7 +225,7 @@
   (let ((reward (table-ref stage 'reward #f)))
     (if reward
         (begin
-          (set! *xp* (+ *xp* (table-ref reward 'xp 0)))
+          (progress:add-xp! (table-ref reward 'xp 0))
           (grant-items! (table-ref reward 'items #f)))))
   (if (table-ref stage 'complete #f)
       (set! *quest-completions* (+ *quest-completions* 1))))
@@ -334,8 +335,11 @@
                       (+ fired (if (eq? (car v) 'accepted) 1 0))))
               (loop (cdr ids) fired))))))
 
-;; (xp completions rows) where each row is
+;; (xp completions rows level xp-in-level xp-level-need power max-hp) where
+;; each quest row is
 ;;   (id title state description ((objective-text done need) ...))
+;; The growth fields come from progress.scm so the HUD and quest log never
+;; re-derive the curve themselves.
 (define (objective-progress-row id obj-id)
   (list (obj-text id obj-id) (qprogress id obj-id) (obj-need id obj-id)))
 
@@ -346,7 +350,7 @@
         (loop (cdr ids) (cons (objective-progress-row id (car ids)) rows)))))
 
 (define (game:quests)
-  (list *xp*
+  (list (progress:xp)
         *quest-completions*
         (let loop ((ids (quest-ids)) (rows '()))
           (if (null? ids)
@@ -359,17 +363,20 @@
                                   (symbol->string (qstate-sym id))
                                   (qtext id)
                                   (objective-rows id))
-                            rows)))))))
+                            rows)))))
+        (progress:level)
+        (progress:xp-in-level)
+        (progress:xp-level-need)
+        (progress:power)
+        (progress:max-hp)))
 
 ;; ---- reset ------------------------------------------------------------------
 
 (define (reset-quest!)
   (set! *quests-state* '())
-  (set! *xp* 0)
   (set! *quest-completions* 0))
 
 ;; ---- save slots -------------------------------------------------------------
-(register-save-slot! 'xp (lambda () *xp*) (lambda (v) (set! *xp* v)) 0)
 (register-save-slot! 'completions (lambda () *quest-completions*)
   (lambda (v) (set! *quest-completions* v)) 0)
 (register-save-slot! 'quests (lambda () *quests-state*)

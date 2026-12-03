@@ -233,6 +233,8 @@ func _ready() -> void:
 	add_child(weather)
 	weather.setup(self)
 	Game.snapshot_changed.connect(runtime._refresh_hud)
+	Game.level_up.connect(runtime._on_level_up)
+	Game.xp_gained.connect(runtime._on_xp_gained)
 	if Game.booted:
 		_on_bridge_ready(Game.use_llm)
 	else:

@@ -48,6 +48,7 @@
     (sfx = (table
              (gameover = "assets/na/Audio/Jingles/GameOver2.wav")
              (success = "assets/na/Audio/Jingles/Success1.wav")
+             (levelup = "assets/na/Audio/Sounds/Bonus/PowerUp1.wav")
              (hit = "assets/na/Audio/Sounds/Hit & Impact/Hit1.wav")
              (kill = "assets/na/Audio/Sounds/Hit & Impact/Impact.wav")
              (pickup = "assets/na/Audio/Sounds/Bonus/Coin.wav")

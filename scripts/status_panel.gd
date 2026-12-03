@@ -69,7 +69,13 @@ func refresh() -> void:
 	var s := Game.snapshot
 	var weather := str(s.get("weather", "sun"))
 	_row(holder, "生命", "♥ %d / %d" % [int(s.get("hp", 10)), int(s.get("max_hp", 10))])
-	_row(holder, "经验", str(int(s.get("xp", 0))))
+	_row(holder, "等级", "Lv.%d · 挥击 +%d" % [int(s.get("level", 1)),
+			int(s.get("attack_power", 0))])
+	var xp_need := int(s.get("xp_level_need", 0))
+	var xp_text := "经验 %d（已满级）" % int(s.get("xp", 0))
+	if xp_need > 0:
+		xp_text = "经验 %d / %d" % [int(s.get("xp_in_level", 0)), xp_need]
+	_row(holder, "成长", xp_text)
 	_row(holder, "时间", "第 %d 天  %02d:%02d" % [
 			int(s.get("day", 1)), int(s.get("hour", 8)), int(s.get("minute", 0))])
 	_row(holder, "天气", str(WEATHER_NAMES.get(weather, weather)))

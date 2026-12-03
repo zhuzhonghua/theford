@@ -25,6 +25,10 @@ extends Node
 signal bridge_ready(llm_available: bool)
 signal rpc_replied(ticket: int, result: Variant)
 signal snapshot_changed
+## A real level-up (not a load resync): level, the body's new max hp.
+signal level_up(level: int, max_hp: int)
+## Experience actually earned (not a load resync): the delta and the new total.
+signal xp_gained(delta: int, total: int)
 ## Token pieces streamed out of an in-flight llm-generate (live dialog).
 signal stream_pieces(pieces: PackedStringArray)
 
@@ -45,6 +49,10 @@ var snapshot := {
 	"quest_text": "",
 	"carried": 0,
 	"xp": 0,             # shared player experience counter (game:quests)
+	"level": 1,          # derived level from the xp curve (game:quests)
+	"xp_in_level": 0,    # xp earned inside the current level
+	"xp_level_need": 0,  # xp the whole current level needs (0 at the top)
+	"attack_power": 0,   # level's swing bonus on top of the tool's power
 	"quest_completions": 0,  # increments on a quest completion, drives the jingle
 	"quests": [],       # [[id, title, state, text, [[objective, done, need], ...]], ...]
 	"day": 1,
@@ -77,6 +85,7 @@ var _outbound: Array = []   # [{kind, ...}]         worker -> main
 var _replies := {}          # ticket -> result, main thread
 var _next_ticket := 0
 var _running := false
+var _level_sync := 1        # last level announced; -1 = the next quests reply resyncs silently
 
 var _scheme_path := ""
 var _main_scm := ""
@@ -356,6 +365,9 @@ func _clear_turn() -> void:
 
 func _absorb_reload(result: Variant) -> void:
 	_clear_turn()
+	# A reload starts the growth curve over; the next quests reply must not read
+	# as a level-up (or a level-down) announcement.
+	_level_sync = -1
 	_absorb_status(result)
 	# Even an unchanged status needs a repaint: last_turn was cleared.
 	snapshot_changed.emit()
@@ -364,8 +376,12 @@ func _absorb_load(result: Variant) -> void:
 	# (ok status) — a load replaces every state module, so drop the per-turn
 	# trace and any half-open container view with it.
 	_clear_turn()
+	_level_sync = -1   # restored xp is not a level-up the player just earned
 	if result is Array and result.size() == 2:
 		_absorb_status(result[1])
+	# The quest log carries the restored level; with a paused clock nothing else
+	# would ask for it, so the HUD would keep showing the pre-load level.
+	send("game:quests")
 	snapshot_changed.emit()
 
 func _absorb_engine(result: Variant) -> void:
@@ -376,12 +392,38 @@ func _absorb_people(result: Variant) -> void:
 		_write_people(result)
 
 func _absorb_quests(result: Variant) -> void:
-	# (xp completions rows) — the quest log reads only this cached view.
+	# (xp completions rows level xp-in-level xp-level-need power max-hp) — the
+	# quest log reads the rows, the HUD reads the growth fields.
 	if result is Array and result.size() >= 3:
+		var prev_xp := int(snapshot.get("xp", 0))
+		var resync := _level_sync < 0   # a load already restored this xp
+		var gained := int(result[0]) > prev_xp
 		snapshot["xp"] = int(result[0])
 		snapshot["quest_completions"] = int(result[1])
 		snapshot["quests"] = result[2] if result[2] is Array else []
+		if result.size() >= 8:
+			_write_progress(int(result[3]), int(result[4]), int(result[5]),
+					int(result[6]), int(result[7]))
+		# A reward may have changed the max hp (level-up restores health), so
+		# re-read the hearts rather than waiting for the next bite or death.
+		if gained:
+			send("game:hp")
+			if not resync:
+				xp_gained.emit(int(result[0]) - prev_xp, int(result[0]))
 		snapshot_changed.emit()
+
+## Growth fields from game:quests. The bridge owns the "did the player just
+## level up" comparison because only it knows when a load/reload resyncs.
+func _write_progress(level: int, in_level: int, need: int, power: int, max_hp: int) -> void:
+	snapshot["level"] = level
+	snapshot["xp_in_level"] = in_level
+	snapshot["xp_level_need"] = need
+	snapshot["attack_power"] = power
+	if _level_sync < 0:
+		_level_sync = level   # load/reload: adopt silently
+	elif level > _level_sync:
+		_level_sync = level
+		level_up.emit(level, max_hp)
 
 func _absorb_bag(result: Variant) -> void:
 	if result is Array and result.size() >= 1:

@@ -313,6 +313,22 @@ func _check_quest_jingle() -> void:
 		main.audio_sys.play_sfx("success")
 	main._last_quest_completions = n
 
+## The bridge announces real level-ups (a load is resynced silently). The
+## message names the two things a level changes: the body and the swing, and
+## the HUD card is the moment itself (the log line is the permanent record).
+func _on_level_up(level: int, max_hp: int) -> void:
+	var power := int(Game.snapshot.get("attack_power", 0))
+	if main.hud_bar != null:
+		main.hud_bar.show_level_up(level, max_hp, power)
+	_log_line("升到 %d 级：生命上限 %d，挥击 +%d" % [level, max_hp, power])
+	main.audio_sys.play_sfx("levelup")
+
+## The xp half of the same loop: a quest turn-in shows "+30 经验" where the
+## numbers live, so the gain is seen before the level-up card follows it.
+func _on_xp_gained(delta: int, _total: int) -> void:
+	if main.hud_bar != null:
+		main.hud_bar.show_xp_gain(delta)
+
 ## Scheme owns the death decision (game:hp carries a down flag). The shell just
 ## shows the screen once and freezes the main.world via the modal stack.
 func _check_game_over() -> void:

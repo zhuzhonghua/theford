@@ -108,7 +108,11 @@ func _refresh() -> void:
 	if not is_open or _body == null:
 		return
 	_rendered = {}
-	_title.text = "任务日志    经验 %d" % int(Game.snapshot.get("xp", 0))
+	var level := int(Game.snapshot.get("level", 1))
+	var need := int(Game.snapshot.get("xp_level_need", 0))
+	_title.text = "任务日志    Lv.%d" % level
+	if need > 0:
+		_title.text += " · 经验 %d/%d" % [int(Game.snapshot.get("xp_in_level", 0)), need]
 	_body.clear()
 	var quests: Variant = Game.snapshot.get("quests", [])
 	if not (quests is Array) or quests.is_empty():

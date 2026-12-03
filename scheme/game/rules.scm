@@ -42,6 +42,7 @@
 (require "game.util")
 (require "game.entities")
 (require "game.inventory")
+(require "game.progress")
 (require "game.data.types")
 (require "game.time")
 (require "game.data.rules")
@@ -453,11 +454,14 @@
 ;; F: use whatever tool is carried on `target`. With no tool the actor's own
 ;; hands are the host, and the axe rule cannot match — the verification for
 ;; "no axe, no effect" is the absence of a matching rule, not a special case.
+;; The player's level adds to the swing: a stronger body hits harder with the
+;; same tool (data/progress.scm's `power` column).
 (define (game:use actor target)
   (let* ((actor (string->symbol actor))
          (target (string->symbol target))
          (inst (held-tool))
-         (power (if inst (type-prop inst 'power 1) 1)))
+         (power (+ (if inst (type-prop inst 'power 1) 1)
+                   (progress:power))))
     (fire "act/use"
           (make-roles (if inst inst actor) actor inst target)
           (list (cons 'power power)))))

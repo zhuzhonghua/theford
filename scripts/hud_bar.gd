@@ -23,6 +23,12 @@ var _objective: Label
 var _objective_scroll: ScrollContainer
 var _objective_folded := false
 var _vitals: Label
+var _xp_bar: ProgressBar      # thin bar under the vitals: xp inside the level
+var _xp_toast: Label          # "+40 经验" floating over the vitals
+var _lv_banner: PanelContainer  # the level-up payoff card
+var _lv_title: Label
+var _lv_sub: Label
+var _lv_ts := -1
 var _hint: Label
 var _messages: VBoxContainer
 var _learned: PanelContainer
@@ -68,6 +74,65 @@ func clear_learned() -> void:
 func _hide_learned(ts: int) -> void:
 	if ts == _learned_ts and not _learned_persistent and is_instance_valid(_learned):
 		_learned.visible = false
+
+## The xp gain floats up over the vitals: "经验 +30". A quest turn-in reaches
+## this through the bridge's xp_gained signal, so the number that moves the
+## curve is seen at the moment it is earned, not just accumulated silently.
+func show_xp_gain(delta: int) -> void:
+	if _xp_toast == null or delta <= 0:
+		return
+	_xp_toast.text = "经验 +%d" % delta
+	_xp_toast.visible = true
+	_xp_toast.modulate = Color(1, 1, 1, 1)
+	_xp_toast.pivot_offset = _xp_toast.get_combined_minimum_size() * 0.5
+	_xp_toast.scale = Vector2(1.16, 1.16)
+	var tween := create_tween()
+	tween.tween_property(_xp_toast, "scale", Vector2.ONE, 0.22) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(0.45)
+	tween.tween_property(_xp_toast, "modulate:a", 0.0, 0.55)
+	tween.tween_callback(_hide_xp_toast)
+
+func _hide_xp_toast() -> void:
+	if is_instance_valid(_xp_toast):
+		_xp_toast.visible = false
+
+## The one moment where the growth curve is visible on screen. Non-modal: the
+## world keeps running and the card fades on its own after ~2.6s.
+func show_level_up(level: int, max_hp: int, power: int) -> void:
+	if _lv_banner == null:
+		return
+	_lv_title.text = "升级！  Lv.%d" % level
+	_lv_sub.text = "生命上限 %d   挥击 +%d   生命已回满" % [max_hp, power]
+	_lv_banner.visible = true
+	_lv_banner.modulate = Color(1, 1, 1, 0)
+	_lv_banner.pivot_offset = _lv_banner.get_combined_minimum_size() * 0.5
+	_lv_banner.scale = Vector2(0.9, 0.9)
+	var ts := Time.get_ticks_msec()
+	_lv_ts = ts
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(_lv_banner, "modulate:a", 1.0, 0.18)
+	tween.tween_property(_lv_banner, "scale", Vector2.ONE, 0.26) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_call_delayed(_hide_level_up.bind(ts), 2.6)
+
+func _hide_level_up(ts: int) -> void:
+	if ts != _lv_ts or not is_instance_valid(_lv_banner):
+		return
+	var tween := create_tween()
+	tween.tween_property(_lv_banner, "modulate:a", 0.0, 0.45)
+	tween.tween_callback(_after_level_up_hide)
+
+func _after_level_up_hide() -> void:
+	if is_instance_valid(_lv_banner):
+		_lv_banner.visible = false
+
+## Text of the level-up card while it is up, for acceptance. Empty once it has
+## faded, so a script can assert both "it appeared" and "it went away".
+func levelup_text() -> String:
+	if _lv_banner == null or not _lv_banner.visible:
+		return ""
+	return _lv_title.text + "  " + _lv_sub.text
 
 func learned_text() -> String:
 	return _learned_label.text if _learned_label != null else ""
@@ -148,9 +213,20 @@ func refresh() -> void:
 	if _objective_scroll != null and not _objective_folded:
 		var lines: int = quest_text.count("\n") + 1
 		_objective_scroll.custom_minimum_size.y = clampi(lines * 30 + 12, 64, 260)
-	_vitals.text = "♥ %d/%d    经验 %d    %s" % [
-			int(s.get("hp", 10)), int(s.get("max_hp", 10)), int(s.get("xp", 0)),
-			str(s.get("held", "空手"))]
+	var level := int(s.get("level", 1))
+	var xp_need := int(s.get("xp_level_need", 0))
+	var xp_text := "经验 %d（满级）" % int(s.get("xp", 0))
+	if xp_need > 0:
+		xp_text = "经验 %d/%d" % [int(s.get("xp_in_level", 0)), xp_need]
+	_vitals.text = "Lv.%d  ♥ %d/%d  %s  %s" % [
+			level, int(s.get("hp", 10)), int(s.get("max_hp", 10)),
+			xp_text, str(s.get("held", "空手"))]
+	# The bar fills as xp is earned; hidden at the top of the curve.
+	if _xp_bar != null:
+		_xp_bar.visible = xp_need > 0
+		if xp_need > 0:
+			_xp_bar.max_value = xp_need
+			_xp_bar.value = clampi(int(s.get("xp_in_level", 0)), 0, xp_need)
 	if _mini != null:
 		_mini.refresh()
 
@@ -339,6 +415,56 @@ func _build() -> void:
 	bottom.add_child(vitals_box)
 	_vitals = U.label(_font, "", 15)
 	vitals_box.add_child(_vitals)
+
+	# A thin bar under the numbers: "40 / 60" is readable, a filling bar is
+	# felt. It only appears while a next level exists.
+	_xp_bar = ProgressBar.new()
+	_xp_bar.custom_minimum_size = Vector2(0, 7)
+	_xp_bar.show_percentage = false
+	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var xp_bg := StyleBoxFlat.new()
+	xp_bg.bg_color = Color(0.13, 0.10, 0.07, 0.92)
+	xp_bg.border_color = U.GOLD
+	xp_bg.set_border_width_all(1)
+	_xp_bar.add_theme_stylebox_override("background", xp_bg)
+	var xp_fill := StyleBoxFlat.new()
+	xp_fill.bg_color = U.GOLD
+	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
+	bottom.add_child(_xp_bar)
+
+	# "+40 经验": the gain itself deserves a moment, not just a changed number.
+	_xp_toast = U.label(_font, "", 17, U.PAPER_LIGHT)
+	_xp_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_xp_toast.anchor_left = 0.5; _xp_toast.anchor_top = 1.0
+	_xp_toast.anchor_right = 0.5; _xp_toast.anchor_bottom = 1.0
+	_xp_toast.offset_left = -100; _xp_toast.offset_top = -146
+	_xp_toast.offset_right = 100; _xp_toast.offset_bottom = -116
+	_xp_toast.add_theme_constant_override("outline_size", 6)
+	_xp_toast.add_theme_color_override("font_outline_color", Color(0.16, 0.10, 0.05))
+	_xp_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_xp_toast.visible = false
+	root.add_child(_xp_toast)
+
+	# Level-up card: the one moment where the growth curve is visible on screen.
+	# Non-modal: the world keeps running, it fades on its own.
+	_lv_banner = PanelContainer.new()
+	_lv_banner.add_theme_stylebox_override("panel", dark_box())
+	_lv_banner.anchor_left = 0.5; _lv_banner.anchor_top = 1.0
+	_lv_banner.anchor_right = 0.5; _lv_banner.anchor_bottom = 1.0
+	_lv_banner.offset_left = -182; _lv_banner.offset_top = -246
+	_lv_banner.offset_right = 182; _lv_banner.offset_bottom = -176
+	_lv_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lv_banner.visible = false
+	var lv_col := VBoxContainer.new()
+	lv_col.add_theme_constant_override("separation", 4)
+	_lv_banner.add_child(lv_col)
+	_lv_title = U.label(_font, "", 22, U.GOLD)
+	_lv_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv_col.add_child(_lv_title)
+	_lv_sub = U.label(_font, "", 14, U.PAPER_LIGHT)
+	_lv_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv_col.add_child(_lv_sub)
+	root.add_child(_lv_banner)
 
 	# Bottom-right: 40px icon buttons, max four per row.
 	var corner := HFlowContainer.new()
