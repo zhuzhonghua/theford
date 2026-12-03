@@ -33,6 +33,61 @@
           (let ((eos (string-index clean "<|im_end|>")))
             (if eos (substring clean 0 eos) clean))))))
 
+;; ---- single-line replies -----------------------------------------------------
+;; The prompt asks for one short line; Qwen still sometimes writes paragraphs.
+;; Scheme decides what the village actually hears: collapse the whitespace and
+;; keep the first sentence. Strings here are UTF-8 byte strings, so punctuation
+;; is found with string-index (whole 3-byte needles), never one byte at a time.
+;; The stream may still show raw tokens; the stored/replayed line is one line.
+;; A very high defensive cap only guards against a runaway no-punctuation reply.
+(define *line-hard-max* 600)
+
+(define (collapse-space s)
+  (let ((n (string-length s)))
+    (let loop ((i 0) (acc "") (pending #f))
+      (if (= i n)
+          acc
+          (if (whitespace? (string-ref s i))
+              (loop (+ i 1) acc #t)
+              (loop (+ i 1)
+                    (string-append acc
+                                   (if (and pending (not (string=? acc ""))) " " "")
+                                   (substring s i (+ i 1)))
+                    #f))))))
+
+(define (end-after s needle)
+  (let ((i (string-index s needle)))
+    (if i (+ i (string-length needle)) #f)))
+
+(define (earliest-index a b)
+  (cond ((not a) b)
+        ((not b) a)
+        ((< a b) a)
+        (else b)))
+
+(define (sentence-end s)
+  (let ((a (end-after s "。"))
+        (b (end-after s "！"))
+        (c (end-after s "？"))
+        (d (end-after s "!"))
+        (e (end-after s "?")))
+    (earliest-index (earliest-index (earliest-index a b) c)
+                    (earliest-index d e))))
+
+(define (tidy-line text)
+  (let ((s (collapse-space (string-trim text))))
+    (if (string=? s "") ""
+        (let ((end (sentence-end s)))
+          (let ((one (if end (substring s 0 end) s)))
+            (if (> (string-length one) *line-hard-max*)
+                (substring one 0 *line-hard-max*)
+                one))))))
+
+;; Debug hook: acceptance feeds a deliberately long/paragraph reply and asserts
+;; that the deterministic cleanup turns it into one short line.
+(define (game:debug-tidy text)
+  (if (string? text) (tidy-line text) ""))
+
 ;; ---- AI quality -------------------------------------------------------------
 ;; How much the local model does, mirroring the reference's AI setting: a
 ;; player preference (not world state, so never saved) with three levels.
@@ -171,7 +226,7 @@
   ;; overflow n-ctx. Perf counters are per-turn too.
   (llm-reset *ctx*)
   (llm-perf-reset *ctx*)
-  (let ((text (string-trim
+  (let ((text (tidy-line
                 (strip-special
                   (llm-generate
                     *ctx* *smpl* prompt

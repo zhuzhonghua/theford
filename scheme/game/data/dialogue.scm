@@ -9,6 +9,7 @@
 ;;   {persona} {sys} {quest} {item} {carried} {status} {reason} {hint}
 ;;   {day} {hour} {minute} {weather} {who} {activity}   <- current situation
 ;;   {story}      notable story facts, so replies follow the narrative
+;;   {rumor}      a line another villager already said (data/rumor.scm), or ""
 ;;   {history} {player}
 ;;
 ;; Weather/activity symbols are turned into player-facing Chinese through the
@@ -33,7 +34,12 @@
     (work = "你最近手头的活计还顺利么？")))
 
 (define *sys-instruction*
-  "你就是这个 NPC。只输出对玩家说的一句台词，不要加引号，不要加名字前缀，只用简短的日常中文，不要思考，不要替玩家说话。可以顺着当前情境自然地提到时辰、天气或手头的活计，一句带过即可，不要生硬报数据。")
+  "你就是这个 NPC。只输出对玩家说的一句台词，不要加引号，不要加名字前缀，只用简短的日常中文，不要思考，不要替玩家说话。整句不超过 50 个字，不要写成好几段或好几句。可以顺着当前情境自然地提到时辰、天气或手头的活计，一句带过即可，不要生硬报数据。")
+
+;; When a rumor is already in the prompt, the listener just nods at it; Scheme
+;; appends this so the model does not turn a hearsay aside into a monologue.
+(define *rumor-sys*
+  "另外，别人传的话只用一句轻轻接上，不要展开复述，不要再讲一遍传闻的内容。")
 
 ;; Situation labels. Keys are the weather/activity symbols used by time.scm and
 ;; people.scm; values are what the villager would actually say out loud.
@@ -58,4 +64,4 @@
     (idle = "发呆")))
 
 (define *prompt-template*
-  "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{story}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
+  "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{story}\n{rumor}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")

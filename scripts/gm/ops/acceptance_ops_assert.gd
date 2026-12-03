@@ -34,6 +34,8 @@ const OPS := {
 	"assert-craft-icons": "op_assert_craft_icons",
 	"assert-craft-button-stable": "op_assert_craft_button_stable",
 	"assert-dialog": "op_assert_dialog",
+	"assert-dialog-fit": "op_assert_dialog_fit",
+	"assert-tidy": "op_assert_tidy",
 	"assert-panel-item": "op_assert_panel_item",
 	"assert-panel-slots": "op_assert_panel_slots",
 	"assert-panel-icons": "op_assert_panel_icons",
@@ -66,7 +68,10 @@ const OPS := {
 	"assert-start-ai-quality": "op_assert_start_ai_quality",
 	"assert-turn-source": "op_assert_turn_source",
 	"assert-prompt-contains": "op_assert_prompt_contains",
+	"assert-prompt-not-contains": "op_assert_prompt_not_contains",
 	"assert-prompt-changed": "op_assert_prompt_changed",
+	"assert-rumor": "op_assert_rumor",
+	"assert-no-rumor": "op_assert_no_rumor",
 	"assert-save-exists": "op_assert_save_exists",
 	"assert-save-text": "op_assert_save_text",
 	"assert-clock": "op_assert_clock",
@@ -665,6 +670,58 @@ func op_assert_dialog(step: Array, ctx: Object) -> String:
 				"打开" if ctx.main.dialog_ui.is_open else "关闭"]
 	return ""
 
+func op_assert_dialog_fit(step: Array, ctx: Object) -> String:
+	# The dialogue parchment must hug a short line and cap a long one. This is
+	# the regression guard for the "big empty hole / text spilling out" report:
+	# it asserts the measured content, the frame height and the scrollbar agree.
+	if step.size() < 2:
+		return "assert-dialog-fit 需要 short|long"
+	if ctx.main.dialog_ui == null:
+		return "对话框不可用"
+	var want := str(step[1])
+	var m: Dictionary = ctx.main.dialog_ui.layout_metrics()
+	var content_h := float(m.content_h)
+	var text_h := float(m.text_h)
+	var box_h := float(m.box_h)
+	ctx._current.text = "断言：对话框排版 %s（内容 %.0f / 文本 %.0f / 框 %.0f）" % [want, content_h, text_h, box_h]
+	# The text must always stay inside the parchment, above the source tag.
+	if float(m.text_bottom) + 16.0 > box_h:
+		return "文本压到来源栏：text_bottom=%.0f box=%.0f" % [float(m.text_bottom), box_h]
+	if content_h > text_h + 0.5 and not bool(m.scroll_active):
+		return "内容被裁掉却没有滚动条（content=%.0f text=%.0f）" % [content_h, text_h]
+	if want == "long":
+		if int(m.pages) <= 1:
+			return "期望长文分页，实际只有 %d 页" % int(m.pages)
+		if bool(m.scroll_active):
+			return "长文不该靠隐藏滚动条阅读"
+		if text_h > float(m.max_h) + 1.0:
+			return "长文页超出上限：text=%.0f max=%.0f" % [text_h, float(m.max_h)]
+	elif want == "short":
+		if int(m.pages) != 1:
+			return "期望短文单页，实际 %d 页" % int(m.pages)
+		if content_h > float(m.min_h) + 0.5:
+			return "期望一行短文：content=%.0f min=%.0f" % [content_h, float(m.min_h)]
+		if absf(text_h - float(m.min_h)) > 1.0:
+			return "短文没有收到最小高度：text=%.0f min=%.0f" % [text_h, float(m.min_h)]
+	else:
+		return "assert-dialog-fit 需要 short|long"
+	return ""
+
+func op_assert_tidy(step: Array, ctx: Object) -> String:
+	# Scheme decides what the model's text actually becomes: one short line.
+	if step.size() < 3:
+		return "assert-tidy 需要原文与期望台词"
+	var raw := str(step[1])
+	var want := str(step[2])
+	var out: Variant = await Game.call_async("game:debug-tidy", [raw])
+	if not (out is String):
+		return "没有取到台词清理结果（%s）" % str(out)
+	var got := str(out)
+	ctx._current.text = "断言：长文被收成一句「%s」" % got
+	if got != want:
+		return "清理结果期望「%s」，实际「%s」" % [want, got]
+	return ""
+
 func op_assert_panel_item(step: Array, ctx: Object) -> String:
 	if step.size() < 3:
 		return "assert-panel-item 需要类型与数量"
@@ -1104,6 +1161,53 @@ func op_assert_prompt_changed(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：情境行已变化\n%s → %s" % [before, after]
 	if before == "" or before == after:
 		return "情境行没有变化（%s）" % after
+	return ""
+
+func op_assert_prompt_not_contains(step: Array, ctx: Object) -> String:
+	# The negative twin of assert-prompt-contains: proves a rumor or situation
+	# did NOT leak into a prompt (wrong listener, wrong weather bucket, ...).
+	if step.size() < 4:
+		return "assert-prompt-not-contains 需要 npc、topic 与文本片段"
+	var prompt: Variant = await Game.call_async("game:debug-talk-prompt",
+			[str(step[1]), str(step[2])])
+	if not (prompt is String):
+		return "没有取到 prompt（%s）" % str(prompt)
+	var unwanted := str(step[3])
+	ctx._current.text = "断言：prompt 不含「%s」" % unwanted
+	if prompt.contains(unwanted):
+		return "prompt 里不该出现「%s」\n%s" % [unwanted, ctx._prompt_context(prompt)]
+	return ""
+
+func op_assert_rumor(step: Array, ctx: Object) -> String:
+	# Deterministic rumor lookup: (source-id line) for this listener/topic, or
+	# empty. This is the exact value the prompt builder would quote.
+	if step.size() < 5:
+		return "assert-rumor 需要 target、topic、source 与台词"
+	var target := str(step[1])
+	var topic := str(step[2])
+	var want_source := str(step[3])
+	var want_line := str(step[4])
+	var row: Variant = await Game.call_async("game:debug-rumor", [target, topic])
+	ctx._current.text = "断言：%s 从传闻里听到 %s 的那句" % [target, want_source]
+	if not (row is Array) or row.size() < 2:
+		return "没有传闻（期望来自 %s）" % want_source
+	if str(row[0]) != want_source:
+		return "来源期望 %s，实际 %s" % [want_source, str(row[0])]
+	if str(row[1]) != want_line:
+		return "台词期望「%s」，实际「%s」" % [want_line, str(row[1])]
+	return ""
+
+func op_assert_no_rumor(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-no-rumor 需要 target 与 topic"
+	var target2 := str(step[1])
+	var topic2 := str(step[2])
+	var row2: Variant = await Game.call_async("game:debug-rumor", [target2, topic2])
+	ctx._current.text = "断言：%s 没有收到传闻" % target2
+	if not (row2 is Array):
+		return "没有取到传闻查询结果（%s）" % str(row2)
+	if not row2.is_empty():
+		return "不该有传闻，实际得到 %s" % str(row2)
 	return ""
 
 func op_assert_save_exists(step: Array, ctx: Object) -> String:

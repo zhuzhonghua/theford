@@ -15,8 +15,21 @@ var cjk_font: Font
 @onready var _portrait: TextureRect = $Box/Portrait
 @onready var _name_label: Label = $Box/NameLabel
 @onready var _text: RichTextLabel = $Box/Text
+@onready var _box: NinePatchRect = $Box
 @onready var _menu: NinePatchRect = $Menu
 @onready var _menu_vbox: VBoxContainer = $Menu/MenuVBox
+
+## The box grows with the reply instead of leaving a fixed three-line hole:
+## short lines keep a compact box; long lines are split into pages the player
+## turns with E, so the whole sentence is readable in normal play without a
+## hidden HUD or a scrollbar. The source tag keeps its own strip under the text.
+const TEXT_TOP := 54.0
+const TEXT_MIN_HEIGHT := 64.0
+const TEXT_MAX_HEIGHT := 264.0
+const BOX_BOTTOM_STRIP := 30.0
+const LINE_SEPARATION := 6
+
+var _menu_gap := 14.0
 
 var is_open := false
 var _npc_id := ""
@@ -30,9 +43,14 @@ var _type_speed := 40.0  # visible ratio per second
 # Game.stream_pieces (worker thread -> bridge poll) and are appended live.
 var _stream_live := false
 var _stream_buf := ""
+## Long replies are split into pages so nothing hides behind a scrollbar/HUD.
+var _pages := PackedStringArray()
+var _page_index := 0
+var _source_base := ""
 
 func _ready() -> void:
 	visible = false
+	_text.add_theme_constant_override("line_separation", LINE_SEPARATION)
 	_source_label = Label.new()
 	_source_label.name = "SourceLabel"
 	_source_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -43,6 +61,7 @@ func _ready() -> void:
 	_source_label.offset_right = -16.0
 	_source_label.offset_bottom = -12.0
 	$Box.add_child(_source_label)
+	_menu.visible = false
 	Game.stream_pieces.connect(_on_stream_pieces)
 
 ## Called by main.gd with the project's bundled CJK font (see _load_cjk_font).
@@ -62,10 +81,14 @@ func open_npc(npc: Node2D) -> void:
 	await _set_portrait(_npc_id)
 	_base_name = npc.display_name
 	_name_label.text = _base_name
+	_source_base = ""
 	_set_source("")
 	npc.face_towards(position_of_player())
 	_clear_menu()
 	_text.text = ""
+	_pages.clear()
+	_page_index = 0
+	_fit_box()
 	visible = true
 	is_open = true
 	Modals.push(self)
@@ -96,6 +119,9 @@ func close() -> void:
 	Modals.pop(self)
 	_typing = false
 	_text.text = ""
+	_pages.clear()
+	_page_index = 0
+	_source_base = ""
 	_set_source("")
 
 ## Id of the npc currently being talked to, "" when the panel is closed.
@@ -108,6 +134,9 @@ func _clear_menu() -> void:
 	for child in _menu_vbox.get_children():
 		_menu_vbox.remove_child(child)
 		child.queue_free()
+	# No buttons means no menu frame: the reply is thinking/streaming and the
+	# box is still growing, so an empty frame would just sit on top of it.
+	_menu.visible = false
 
 func _add_choice(label: String, topic_key: String, hotkey: int) -> void:
 	var b := Button.new()
@@ -133,15 +162,85 @@ func _add_choices_after_reply() -> void:
 	_menu_vbox.add_child(leave)
 	_layout_menu()
 
+## Acceptance hook: the numbers _fit_box works with. A replay can prove that a
+## short line stays compact and a long line is paged instead of spilling out.
+func layout_metrics() -> Dictionary:
+	var content_h := float(_text.get_content_height())
+	return {
+		"content_h": content_h,
+		"text_h": _text.offset_bottom - _text.offset_top,
+		"box_h": _box.offset_bottom - _box.offset_top,
+		"text_bottom": _text.offset_bottom,
+		"min_h": TEXT_MIN_HEIGHT,
+		"max_h": TEXT_MAX_HEIGHT,
+		"pages": _pages.size(),
+		"page_index": _page_index,
+		"last_page": _pages.size() <= 1 or _page_index >= _pages.size() - 1,
+		"scroll_active": _text.scroll_active,
+	}
+
+## Height of the characters revealed so far by the typewriter. Sizing the box
+## to this (not the full line) removes the brief "big blank" while typing.
+func _visible_content_height() -> float:
+	var total := _text.get_total_character_count()
+	if total <= 0:
+		return float(_text.get_content_height())
+	var shown := int(ceil(float(total) * _text.visible_ratio))
+	shown = clampi(shown, 1, total)
+	var line := _text.get_character_line(shown - 1)
+	if line < 0:
+		line = 0
+	return float(_text.get_line_offset(line)) + float(_text.get_line_height(line))
+
+## Split a reply on wrapped-line boundaries. Each page is at most the readable
+## text height, so it fits the parchment whole — no scrollbar, no hidden HUD.
+func _split_pages(text: String) -> PackedStringArray:
+	var pages := PackedStringArray()
+	if text.is_empty():
+		pages.append(text)
+		return pages
+	_text.text = text
+	var lines := _text.get_line_count()
+	if lines <= 0:
+		pages.append(text)
+		return pages
+	var line_h := maxf(1.0, float(_text.get_line_height(0) + LINE_SEPARATION))
+	var per_page := maxi(1, int(floor(TEXT_MAX_HEIGHT / line_h)))
+	var i := 0
+	while i < lines:
+		var first := _text.get_line_range(i).x
+		var j := mini(i + per_page - 1, lines - 1)
+		var past := _text.get_line_range(j).y
+		pages.append(text.substr(first, maxi(0, past - first)))
+		i = j + 1
+	return pages
+
+## Fit the parchment to the current text. With `use_visible` the typewriter's
+## partial line is measured, so the box grows with what the player can see.
+func _fit_box(use_visible := false) -> void:
+	if _text == null or _box == null:
+		return
+	var measured := _visible_content_height() if use_visible else float(_text.get_content_height())
+	var text_h := clampf(measured, TEXT_MIN_HEIGHT, TEXT_MAX_HEIGHT)
+	_text.offset_top = TEXT_TOP
+	_text.offset_bottom = TEXT_TOP + text_h
+	_text.scroll_active = false
+	_text.scroll_following = false
+	_box.offset_top = _box.offset_bottom - (TEXT_TOP + text_h + BOX_BOTTOM_STRIP)
+	_layout_menu()
+
 ## The menu frame is anchored to the bottom-right of the screen; grow it
-## upward as choices are added so the last button never falls out of the box.
+## upward as choices are added so the last button never falls out of the box,
+## and keep it just above the dialogue frame as that frame changes height.
 func _layout_menu() -> void:
 	var count := _menu_vbox.get_child_count()
 	var inner := 20 + count * 46
 	inner = mini(inner, 460)
 	_menu_vbox.offset_bottom = inner - 10
-	_menu.offset_top = -204.0 - inner
-	_menu.offset_bottom = -204.0
+	var bottom: float = _box.offset_top - _menu_gap
+	_menu.offset_bottom = bottom
+	_menu.offset_top = bottom - inner
+	_menu.visible = count > 0
 
 func _choose(topic: String) -> void:
 	_clear_menu()
@@ -149,6 +248,7 @@ func _choose(topic: String) -> void:
 	_stream_buf = ""
 	_text.text = "……（思考中）"
 	_text.visible_ratio = 1.0
+	_fit_box()
 	var out: Variant = await Game.call_async("game:talk", [_npc_id, topic])
 	_stream_live = false
 	if not is_open:
@@ -160,7 +260,8 @@ func _choose(topic: String) -> void:
 		if out.size() >= 4:
 			learned = bool(out[3])
 		if out.size() >= 5 and out[4] is Array:
-			_set_source(_source_text(out[4]))
+			_source_base = _source_text(out[4])
+			_set_source(_source_base)
 	_stream_live = false
 	_stream_buf = ""
 	if learned:
@@ -170,14 +271,44 @@ func _choose(topic: String) -> void:
 	else:
 		_name_label.text = _base_name
 	var shown_live: bool = _text.text != "" and _text.visible_ratio >= 1.0
-	if shown_live:
-		# The token stream already revealed this line; just finalize it
-		# (the panel strips the "老王：" prefix) without re-typing.
-		_text.text = _strip_name(reply)
-		_text.visible_ratio = 1.0
+	# Paging shows the whole reply inside the dialogue itself; no HUD/scrollbar.
+	# If the token stream already revealed it, skip re-typing page one.
+	_show_reply(reply, shown_live)
+
+## Split the final line into pages and show the first one. Long replies are
+## read here, in the talk panel, by pressing E — never in the F1 HUD.
+func _show_reply(reply: String, instant: bool) -> void:
+	_pages = _split_pages(_strip_name(reply).strip_edges())
+	_page_index = 0
+	_show_page(instant)
+
+func _show_page(instant := false) -> void:
+	if _pages.is_empty():
+		return
+	_text.text = _pages[_page_index]
+	_text.visible_ratio = 1.0 if instant else 0.0
+	_fit_box(true)
+	# Menu appears only on the last page; until then E means "next page".
+	if _page_index >= _pages.size() - 1:
+		_add_choices_after_reply()
+		_set_source(_source_base)
 	else:
-		_type_out_free(reply)
-	_add_choices_after_reply()
+		_clear_menu()
+		_set_source("E 继续 · 第 %d/%d 页" % [_page_index + 1, _pages.size()])
+	if instant or DisplayServer.get_name() == "headless":
+		_text.visible_ratio = 1.0
+		_fit_box()
+		return
+	_typing = true
+	_run_typewriter(_text.text)
+
+## True when E has another page to reveal. Used by modal_input and acceptance.
+func next_page() -> bool:
+	if not is_open or _page_index >= _pages.size() - 1:
+		return false
+	_page_index += 1
+	_show_page()
+	return true
 
 ## Live stream from the worker: replace the "thinking" placeholder with real
 ## text the moment the first token lands, then keep appending. The retrievable
@@ -187,13 +318,21 @@ func _on_stream_pieces(pieces: PackedStringArray) -> void:
 		return
 	for p in pieces:
 		_stream_buf += p
-	if _stream_buf.is_empty():
+	# Qwen often emits leading/trailing newlines before the actual sentence.
+	# Without this trim the box first grows to fit blank lines, then visibly
+	# "squeezes" them out as real characters arrive.
+	var shown := _stream_buf.strip_edges()
+	if shown.is_empty():
 		return
 	if _text.text == "……（思考中）" or _text.text == "……":
 		_text.text = ""
 	_typing = false
-	_text.text = _stream_buf
+	# Show only what fits on one page: the rest is still in _stream_buf and
+	# will be written into the talk panel as pages once the line is complete.
+	var pages := _split_pages(shown)
+	_text.text = pages[0] if not pages.is_empty() else shown
 	_text.visible_ratio = 1.0
+	_fit_box()
 	# The Audio autoload throttles this per key, so a fast token stream still
 	# reads as steady typing instead of a machine-gun of clicks.
 	Audio.play("type")
@@ -222,8 +361,13 @@ func _set_source(text: String) -> void:
 
 ## Fire-and-forget typewriter for lines already known (greeting / reply).
 func _type_out_free(line: String) -> void:
-	_text.text = _strip_name(line)
+	# Greeting stays a single page: open_npc adds the topic menu afterwards.
+	var text := _strip_name(line)
+	_pages = PackedStringArray([text])
+	_page_index = 0
+	_text.text = text
 	_text.visible_ratio = 0.0
+	_fit_box(true)
 	_typing = true
 	_run_typewriter(_text.text)
 
@@ -241,6 +385,7 @@ func _run_typewriter(line: String) -> void:
 	# window keeps the typewriter so the replay still reads like a conversation.
 	if DisplayServer.get_name() == "headless":
 		_text.visible_ratio = 1.0
+		_fit_box()
 		_typing = false
 		# One cue per line keeps the audio acceptance meaningful even though
 		# the visible typewriter is skipped.
@@ -253,10 +398,12 @@ func _run_typewriter(line: String) -> void:
 		_text.visible_ratio = clampf(
 			_text.visible_ratio + dt * _type_speed / maxf(1.0, line.length()),
 			0.0, 1.0)
+		_fit_box(true)
 		Audio.play("type")
 		await get_tree().process_frame
 		if _text.visible_ratio >= 1.0:
 			break
+	_fit_box()
 	_typing = false
 
 ## Called by the modal stack while this dialog is on top.
@@ -266,7 +413,9 @@ func modal_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("interact"):
 		if _typing:
 			_text.visible_ratio = 1.0
-		else:
+			_fit_box()
+			_typing = false
+		elif not next_page():
 			close()
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:

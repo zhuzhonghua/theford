@@ -54,6 +54,7 @@ const HELP := "GM 指令（F8 开关）:
   story place <anchor>      覆盖玩家所在锚点（调试用）
   story fact <key> <value>  写一个非保护 fact（调试用）
   give ore 3                往背包塞物品（调试用；ore/log/axe 可简写）
+  learn smith village 炉火真旺  往 learned 缓存塞一句台词（调试传闻传播用）
   equip axe                 把背包里的斧头装备到手上（影响 F 动词）
   unequip                   卸下手中工具（物品留在背包里）
   load portal               播放 SCM 验收脚本（Esc 中止/关闭 HUD）
@@ -72,7 +73,7 @@ LLM 会把它翻译成上面的一条指令再执行。"
 const GM_COMMANDS := ["state", "time", "day", "speed", "weather", "people", "npc",
 		"tp", "goto", "anchors", "talk", "reload", "bag", "give", "equip", "unequip",
 		"hp", "hurt", "heal", "restart", "slime", "quest", "volume", "quality", "nl", "prompt",
-		"save", "loadgame", "story", "mod"]
+		"save", "loadgame", "story", "mod", "learn"]
 
 ## Short names the GM `give` command accepts; anything else is treated as a
 ## full type id ("item/material/ore").
@@ -151,6 +152,7 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"mod": return await _mod(rest)
 		"prompt": return await _prompt(rest)
 		"give": return await _give(rest)
+		"learn": return await _learn(rest)
 		"equip": return await _equip(rest)
 		"unequip": return await _unequip()
 		"hp": return await _hp()
@@ -521,6 +523,19 @@ func _give(args: PackedStringArray) -> String:
 	# The panel and HUD read the bridge snapshot, so ask for a fresh bag view.
 	Game.send("game:bag")
 	return "背包 ← %s x%d（该栈共 %d）" % [item, n, int(left)]
+
+## Seed the learned cache with one line — the deterministic twin of a real turn.
+## Acceptance uses it to test rumor propagation without running the model.
+func _learn(args: PackedStringArray) -> String:
+	if args.size() < 3:
+		return "用法：learn <npc> <topic> <台词>（如 learn smith village 炉火真旺）"
+	var npc := args[0].to_lower()
+	var topic := args[1].to_lower()
+	var line := " ".join(args.slice(2))
+	var ok: Variant = await Game.call_async("game:debug-learn", [npc, topic, line])
+	if not bool(ok):
+		return "learned 缓存写入失败"
+	return "learned ← %s/%s：%s" % [npc, topic, line]
 
 ## Equip a carried tool into the hand slot — the deterministic twin of clicking
 ## a tool cell in the bag panel. Only pieces (tool/weapon) can be equipped; the

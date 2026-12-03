@@ -11,6 +11,7 @@
 
 (require "game.util")
 (require "game.data.dialogue")
+(require "game.data.rumor")
 (require "game.time")
 (require "game.llm")
 (require "game.npcs")
@@ -55,7 +56,7 @@
     (if scripted
         (list scripted (qtext qid) (ore-carried))
         (let* ((player-text (or (table-ref *topic-utterances* 'greet) "……"))
-               (prompt (build-prompt npc player-text (cons 'ignored "") qid))
+               (prompt (build-prompt npc 'greet player-text (cons 'ignored "") qid))
                (generated (llm-line npc 'greet qid prompt)))
           (list (car generated) (if qid (qtext qid) "") (ore-carried))))))
 
@@ -75,13 +76,15 @@
 
 ;; The template itself (and every literal in it) lives in data/dialogue.scm;
 ;; this function only supplies the per-turn values.
-(define (build-prompt npc player-text status qid)
+(define (build-prompt npc topic player-text status qid)
   (let* ((now (clock-at *tick*))
          (hour (cadr now))
-         (activity (cadr (npc-plan npc hour))))
+         (activity (cadr (npc-plan npc hour)))
+         (rum (rumor-prompt npc topic)))
     (string-fill *prompt-template*
       (list (cons "{persona}" (npc-persona npc))
-            (cons "{sys}" *sys-instruction*)
+            (cons "{sys}" (string-append *sys-instruction*
+                                          (if (string=? rum "") "" *rumor-sys*)))
             (cons "{quest}" (if qid (qtext qid) "在村里随便走走"))
             (cons "{item}" (if qid (qfield qid 'pack-item "") ""))
             (cons "{carried}" (number->string
@@ -96,6 +99,7 @@
             (cons "{who}" (npc-display npc))
             (cons "{activity}" (situation-label *activity-labels* activity))
             (cons "{story}" (story:prompt-line))
+            (cons "{rumor}" rum)
             (cons "{history}" (hist-recent (or qid 'chat) npc 6))
             (cons "{player}" player-text)))))
 
@@ -107,7 +111,26 @@
          (t (topic-key topic))
          (qid (quest-for-npc n))
          (text (or (table-ref *topic-utterances* t) "")))
-    (build-prompt n text (cons 'ignored "") qid)))
+    (build-prompt n t text (cons 'ignored "") qid)))
+
+;; Debug: what would the target hear from the rumor channel right now, as
+;; (source-id line) — or () when no edge or no matching learned line. Runs no
+;; model and changes no state, so acceptance can assert propagation rules.
+(define (game:debug-rumor target topic)
+  (let ((r (rumor-for (string->symbol target) (topic-key topic))))
+    (if r
+        (list (symbol->string (car r)) (cadr r))
+        '())))
+
+;; Debug: seed the learned cache for one npc/topic at the current situation.
+;; Used by acceptance to make rumor propagation deterministic without running
+;; the model. This is the same cache a real turn writes.
+(define (game:debug-learn npc topic line)
+  (let* ((n (string->symbol npc))
+         (t (topic-key topic))
+         (text (if (string? line) line (symbol->string line))))
+    (learn-put! (learn-key n t (quest-for-npc n)) text)
+    #t))
 
 (define (fallback-line npc topic)
   (or (table-ref (npc-fallback npc) topic) "……"))
@@ -154,19 +177,67 @@
 (define (learn-put! key line)
   (set! *learned* (alist-put *learned* key (cons line *ai-quality*))))
 
+;; ---- rumors -----------------------------------------------------------------
+;; A villager may retell a line another villager already said. Which pairs may
+;; do that lives in data/rumor.scm; the wording is generated for the listener,
+;; so this only selects (source . line) — never copies the source's voice.
+;; The source lookup uses the same learned key (and therefore the same
+;; quest-state / daypart / weather bucket) as a normal turn: a sunny line does
+;; not travel into a rainy conversation, and a completed quest does not travel
+;; back into the offered stage.
+(define (rumor-for target topic)
+  (let loop ((edges *rumor-edges*))
+    (cond ((null? edges) #f)
+          ((and (eq? (cadr (car edges)) target)
+                (eq? (caddr (car edges)) topic))
+           (let* ((src (car (car edges)))
+                  (hit (learn-get (learn-key src topic (quest-for-npc src)))))
+             (if hit (list src hit) (loop (cdr edges)))))
+          (else (loop (cdr edges))))))
+
+(define (rumor-prompt target topic)
+  (let ((r (rumor-for target topic)))
+    (if r
+        (string-fill *rumor-template*
+          (list (cons "{source}" (npc-display (car r)))
+                (cons "{quote}" (cadr r))))
+        "")))
+
 ;; Drop the cache so edited content is visible immediately after game:reload.
 (define (reset-talk!)
   (set! *learned* '()))
 
+;; A chat turn is one spoken line, never a paragraph. Quality still decides the
+;; cache tier and gives the model room, but these caps keep the stream short too;
+;; a rumor aside gets even less, so the listener just nods at what they heard.
+(define (chat-token-cap)
+  (cond ((eq? *ai-quality* 'low) 48)
+        ((eq? *ai-quality* 'high) 80)
+        (else 64)))
+
+(define (rumor-token-cap)
+  (cond ((eq? *ai-quality* 'low) 32)
+        ((eq? *ai-quality* 'high) 48)
+        (else 40)))
+
+(define (turn-tokens rumor?)
+  (min (quality-tokens) (if rumor? (rumor-token-cap) (chat-token-cap))))
+
 (define (llm-line npc t qid prompt)
-  (let ((key (learn-key npc t qid)))
+  (let* ((rumor (rumor-for npc t))
+         ;; A retelling is its own line: without the source suffix, a reply the
+         ;; listener cached before hearing the rumor would mask the new one.
+         (key (if rumor
+                  (string-append (learn-key npc t qid) "/r/"
+                                 (symbol->string (car rumor)))
+                  (learn-key npc t qid))))
     (let ((hit (learn-get key)))
       (cond (hit (list hit "cache" #t))
             ((not (ai-asks?))
              ;; off (or no model loaded): the canned village line answers.
              (list (fallback-line npc t) "canned" #f))
             (else
-             (let ((l (generate-line prompt (quality-tokens))))
+             (let ((l (generate-line prompt (turn-tokens rumor))))
                (cond ((string=? l "")
                       (list (fallback-line npc t) "fallback" #f))
                      (else
@@ -210,7 +281,7 @@
                   ;; "I'll take it").
                   (list (canned-quest-line npc qid verdict) "canned" #f))
                  (quest-topic (plain-line npc t))
-                 (else (llm-line npc t qid (build-prompt npc player-text verdict qid)))))
+                 (else (llm-line npc t qid (build-prompt npc t player-text verdict qid)))))
          ;; llm-perf numbers only belong to a turn that actually ran the model.
          (perf (if (string=? (cadr reply) "llm")
                    (game:last-perf)

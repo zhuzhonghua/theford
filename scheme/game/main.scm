@@ -44,6 +44,9 @@
 ;;   game:debug-hurt n          (combat.scm) deterministic damage (GM/acceptance)
 ;;   game:story-place place     (story.scm) nearest named anchor, gates story beats
 ;;   game:story-status          (story.scm) facts + place + last beat for the HUD
+;;   game:debug-tidy text          (llm.scm) deterministic one-line cleanup used by turns
+;;   game:debug-rumor t topic   (talk.scm) what target would hear from the rumor channel
+;;   game:debug-learn n t line  (talk.scm) seed learned cache at the current situation
 ;;   game:save path host        (save.scm) write a `table`-DSL Scheme source save
 ;;   game:peek-save path        (save.scm) read the host slot without applying state
 ;;   game:load path             (save.scm) load that source, returns (ok status)
@@ -57,6 +60,7 @@
 ;;   data/maps.scm    map-level names: anchors, portals, zone, music, npc roster
 ;;   data/catalog.scm asset path mapping: characters, music, sfx, items
 ;;   data/dialogue.scm shared talk text: topic labels, utterances, prompt template
+;;   data/rumor.scm    which line may be retold by which villager, and how
 ;;   data/quests.scm  quest definitions: objectives + stages + rewards (two chains)
 ;;   data/people.scm  roster: names, personas, canned lines, schedules (see npcs.scm)
 ;;   data/rules.scm   rule table: host selector + condition tree + effect list
@@ -87,6 +91,7 @@
 (require "game.mapgen")
 (require "game.data.catalog")
 (require "game.data.dialogue")
+(require "game.data.rumor")
 (require "game.data.quests")
 (require "game.time")
 (require "game.llm")
@@ -146,6 +151,7 @@
     "game.data.maps"
     "game.data.catalog"
     "game.data.dialogue"
+    "game.data.rumor"
     "game.data.quests"
     "game.data.people"
     "game.data.rules"
