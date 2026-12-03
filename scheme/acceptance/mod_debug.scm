@@ -21,7 +21,7 @@
       (hash-table-set! *types* 'fixture/demo-stone
         (let ((h (make-hash-table)))
           (hash-table-set! h 'name "[STUB] 试炼石")
-          (hash-table-set! h 'tags '("stone" "readable"))
+          (hash-table-set! h 'tags '("stone"))
           h)))
   #t)
 
@@ -68,12 +68,20 @@
   '(patch (id "mod/bad-op") (on "impulse/handle") (host fixture/demo-stone)
           (tree (do (destroy)))))
 
+;; Readable landmarks may learn lore, never a physical change: this patch is
+;; syntactically fine but the validator must reject the transform.
+(define *mod-stele-tree-bad*
+  '(patch (id "mod/stele-tree") (on "impulse/handle") (host fixture/stele)
+          (tree (do (log (text "[STUB] no"))
+                    (transform (into fixture/tree))))))
+
 (define (mod:by-name which)
   (cond ((string=? which "bad") *mod-bad*)
         ((string=? which "transform") *mod-transform*)
         ((string=? which "spawn") *mod-spawn*)
         ((string=? which "emit") *mod-emit*)
         ((string=? which "stele") *mod-stele*)
+        ((string=? which "stele-transform") *mod-stele-tree-bad*)
         ((string=? which "ancient") *mod-ancient*)
         (else *mod-demo*)))
 
@@ -111,7 +119,7 @@
 
 (define (game:mod-register-target id)
   (entity-register! (string->symbol id) 'fixture/demo-stone
-                    '("stone" "readable") '())
+                    '("stone") '())
   (length *entities*))
 
 (define (game:mod-unregister-target id)
@@ -182,8 +190,10 @@
   (hash-table-set! *mod-data* 'hosts
     (append (table-ref *mod-data* 'hosts '())
             (list (list type type scene))))
-  (set! *mod-grammar* (mg-mod-grammar))
-  (set! *mod-prompt-template* (mg-mod-prompt))
+  (set! *mod-grammar* (mg-mod-grammar #f))
+  (set! *mod-grammar-readable* (mg-mod-grammar #t))
+  (set! *mod-prompt-template* (mg-mod-prompt #f))
+  (set! *mod-prompt-template-readable* (mg-mod-prompt #t))
   (length (mod-host-types)))
 
 (define (game:mod-eval n)

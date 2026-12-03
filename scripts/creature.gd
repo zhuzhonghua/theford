@@ -1,9 +1,16 @@
 extends Sprite2D
-## creature.gd — a wild creature (the slime).
+## creature.gd — one wild creature body, shared by every species.
 ##
 ## Split of responsibilities mirrors the villagers: Scheme owns the creature's
-## hp and decides what a blow or a bite means (rules.scm); this script owns the
-## body — wandering, chasing, keeping to its home range and the bite cadence.
+## hp, atk, xp and loot (the data/types.scm row) and decides what a blow or a
+## bite means (rules.scm); this script owns the body — which sheet to flap,
+## wandering, chasing, keeping to its home range and the bite cadence. That is
+## why speed/sight/leash live here: they are geometry, not game rules.
+##
+## `entity_type` says which species this is: the export default on hand-placed
+## instances, set by the layout builder on generated maps. Scheme registers the
+## node under that type, so adding a species never edits this script.
+##
 ## It never touches the VM directly except to hand a bite to game:creature-bite.
 ##
 ## Behaviour follows the reference creature loop: wander near home, chase a
@@ -11,7 +18,8 @@ extends Sprite2D
 ## at melee range on a cooldown, and return home if it strays too far.
 
 @export var creature_id := ""
-@export var speed := 28.0        # pixels / second (type prop speed 7 * 4)
+@export var entity_type := "actor/creature/slime"
+@export var speed := 28.0        # pixels / second
 @export var sight := 64.0        # 4 tiles
 @export var leash := 80.0        # 5 tiles from the spawn cell
 @export var bite_reach := 18.0   # adjacent
@@ -29,7 +37,12 @@ var _anim_t := 0.0
 
 func _ready() -> void:
 	add_to_group("creature")
-	add_to_group("slime")
+	# Short species group keeps "slime" (and any future species) findable
+	# without the rest of the code knowing the species list. get_file() is the
+	# last "/" segment; get_slice("/", -1) returns "" in Godot 4.
+	var species := entity_type.get_file()
+	if species != "":
+		add_to_group(species)
 	hframes = 4
 	vframes = 4
 	home = position

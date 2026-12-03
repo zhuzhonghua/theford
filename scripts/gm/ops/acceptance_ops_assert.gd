@@ -896,13 +896,20 @@ func op_assert_game_over(step: Array, ctx: Object) -> String:
 func op_assert_creature_count(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
 		return "assert-creature-count 缺少数量"
+	# Optional third arg narrows the count to one species, so a map can hold
+	# several kinds without the script depending on which is nearest.
+	var want_type := str(step[2]) if step.size() >= 3 else ""
 	var live := 0
 	for c in ctx.get_tree().get_nodes_in_group("creature"):
-		if is_instance_valid(c):
-			live += 1
-	ctx._current.text = "断言：史莱姆数量 = " + str(step[1])
+		if not is_instance_valid(c):
+			continue
+		if want_type != "" and str(c.get("entity_type")) != want_type:
+			continue
+		live += 1
+	var label := "生物" if want_type == "" else want_type.get_file()
+	ctx._current.text = "断言：%s 数量 = %s" % [label, str(step[1])]
 	if live != int(step[1]):
-		return "期望 %s 只，实际 %d 只" % [str(step[1]), live]
+		return "期望 %s 只%s，实际 %d 只" % [str(step[1]), label, live]
 	return ""
 
 func op_assert_npc_from_creature(step: Array, ctx: Object) -> String:

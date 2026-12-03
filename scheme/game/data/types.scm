@@ -28,15 +28,59 @@
       (props = (table
                  (hp = 10)
                  (maxHp = 10))))
+    ;; Wild creatures are one base type plus per-species data rows. A row carries
+    ;; the numbers the rule engine reads (hp / atk / xp / loot) and the lines the
+    ;; player sees (bite-line / death-line); the body (speed, sight, leash, bite
+    ;; cadence) stays in Godot, because that is where movement and geometry live.
+    ;; Adding a species is a row here plus a spawn in the map data — the bite and
+    ;; death rules are hosted on the base type and stay untouched.
+    (actor/creature
+      (name = "creature")
+      (tags = '("creature" "faction:wild")))
+    ;; The village slime is the tutorial pest: it bites, it drops gel, but it
+    ;; hands out no xp — the dangerous maps are where experience comes from.
     (actor/creature/slime
-      (name = "slime")
+      (name = "史莱姆")
       (tags = '("slime" "faction:wild"))
       (sprite = "creature:slime")
       (props = (table
                  (hp = 8)
                  (maxHp = 8)
                  (atk = 1)
-                 (speed = 7))))
+                 (xp = 0)
+                 (drop-type = 'item/material/gel)
+                 (drop-count = 1)
+                 (bite-line = "史莱姆咬了你一口！")
+                 (death-line = "史莱姆化作一滩凝胶。"))))
+    ;; A swift low-hp flier of the mist paths: two axe blows, worth a little xp.
+    (actor/creature/bat
+      (name = "雾蝙蝠")
+      (tags = '("bat" "faction:wild" "flying"))
+      (sprite = "creature:bat")
+      (props = (table
+                 (hp = 5)
+                 (maxHp = 5)
+                 (atk = 1)
+                 (xp = 3)
+                 (drop-type = 'item/material/gel)
+                 (drop-count = 1)
+                 (bite-line = "雾蝙蝠咬了你一口！")
+                 (death-line = "雾蝙蝠化作一缕灰烬。"))))
+    ;; The old ford's tank: it takes a real weapon and a level or two, hits
+    ;; harder than a slime, and pays the best xp of the three.
+    (actor/creature/mushroom
+      (name = "毒伞菇")
+      (tags = '("mushroom" "faction:wild" "plant"))
+      (sprite = "creature:mushroom")
+      (props = (table
+                 (hp = 12)
+                 (maxHp = 12)
+                 (atk = 2)
+                 (xp = 8)
+                 (drop-type = 'item/material/gel)
+                 (drop-count = 2)
+                 (bite-line = "毒伞菇咬了你一口！")
+                 (death-line = "毒伞菇化作一堆孢子。"))))
     (item/tool
       (name = "tool")
       (tags = '("tool")))
@@ -79,7 +123,7 @@
       (props = (table
                  (material = "stone"))))
     (item/material/gel
-      (name = "史莱姆凝胶")
+      (name = "凝胶")
       (tags = '("gelatinous"))
       (sprite = "item:gel"))
     (item/material/herb

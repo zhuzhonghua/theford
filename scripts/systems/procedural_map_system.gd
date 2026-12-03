@@ -4,7 +4,7 @@ extends Node
 ## Scheme owns the seed, size, semantic names and sign text; this system owns
 ## every pixel: a TileMapLayer built with the existing world tileset, Marker2D
 ## anchors / portals / spawn points, and real prop nodes (trees, a readable
-## sign, ore). Everything is added to the same groups and metadata the authored
+## sign, ore, wild creatures). Everything is added to the same groups and metadata the authored
 ## scenes use, so _setup_world, entity registration and the rule engine need no
 ## changes at all for a generated map.
 
@@ -12,6 +12,7 @@ const TILE := 16
 const WORLD_TILESET := "res://scenes/world_tileset.tres"
 const PLAYER_SCENE := "res://scenes/player.tscn"
 const NPC_SCENE := "res://scenes/npc.tscn"
+const CREATURE_SCENE := "res://scenes/creature.tscn"
 const PORTAL_HINT := "res://assets/na/Ui/Arrow.png"
 const NATURE_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetNature.png"
 const ELEMENT_TEX := "res://assets/na/Backgrounds/Tilesets/TilesetElement.png"
@@ -141,6 +142,17 @@ func build(map_id: String, layout: Variant) -> Node2D:
 			spawn_root.add_child(marker)
 		elif kind == "ancient-tree":
 			_build_ancient_tree(world, str(p[1]), pos, theme)
+		elif kind == "creature":
+			# (creature id x y type spritesheet): the type comes from the map
+			# row's species list, the sheet from the type's catalog sprite.
+			var creature: Sprite2D = (load(CREATURE_SCENE) as PackedScene).instantiate() as Sprite2D
+			creature.name = str(p[1])
+			creature.set("entity_type", str(p[4]) if p.size() >= 5 else "actor/creature/slime")
+			var sheet_c := str(p[5]) if p.size() >= 6 else ""
+			if not sheet_c.is_empty():
+				creature.texture = load("res://" + sheet_c)
+			creature.position = pos
+			world.add_child(creature)
 		elif kind == "npc":
 			var npc: Sprite2D = npc_scene.instantiate() as Sprite2D
 			npc.name = "NPC_" + str(p[1])

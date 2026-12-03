@@ -214,14 +214,18 @@ func op_drain(step: Array, ctx: Object) -> String:
 	return ""
 
 func op_walk_to_creature(step: Array, ctx: Object) -> String:
-	# Approach the nearest slime without swinging — used to let it bite.
-	var approach_foe: Node2D = ctx.main.world_sys._nearest_creature(ctx.main.player.position, 480.0)
+	# Approach the nearest creature without swinging — used to let it bite.
+	# An optional type argument picks the species, so scripts can hunt a
+	# specific one instead of whichever happens to spawn closest.
+	var approach_type := str(step[1]) if step.size() >= 2 else ""
+	var approach_foe: Node2D = ctx.main.world_sys._nearest_creature(
+			ctx.main.player.position, 480.0, approach_type)
 	if approach_foe == null:
-		return "附近没有史莱姆"
+		return "附近没有%s" % ("史莱姆" if approach_type == "" else approach_type)
 	var approach_id: String = ctx.main.world_sys._creature_entity_id(approach_foe)
 	if approach_id == "":
-		return "史莱姆没有注册到实体表"
-	ctx._current.text = "走向史莱姆"
+		return "生物没有注册到实体表"
+	ctx._current.text = "走向生物"
 	if not await ctx._approach(approach_id):
 		return "走不到史莱姆：" + approach_id
 	await ctx._pause(WALK_PAUSE)

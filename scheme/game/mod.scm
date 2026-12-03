@@ -102,6 +102,11 @@
            (let ((into (mod-arg args 'into)))
              (cond ((not (mod:type? into)) (list "transform 的目标类型不存在"))
                    ((eq? into host) (list "transform 不能变回宿主自身"))
+                   ;; Reading must not rewrite the thing being read: a stele
+                   ;; that turns into a tree (and blocks the road) is not a
+                   ;; rule the player can read. The lore-only patch stays.
+                   ((type-has-tag? host "readable")
+                    (list "readable 物件不能 transform，阅读不该改变物件"))
                    (else '()))))
           ((eq? op 'emit)
            (let ((imp (mod-arg args 'impulse)) (to (mod-arg args 'to)))
@@ -368,6 +373,7 @@
 
 (define *mod-pending* '())      ; signature -> #t, so one event asks only once
 (define *mod-smpl* #f)
+(define *mod-smpl-readable* #f)
 (define *mod-ctx* #f)
 
 (define (game:mod-set-mode mode)
@@ -387,7 +393,8 @@
              (mod-host? ty)
              (not (assoc sig *mod-pending*)))
         (list (list "mod-request" (symbol->string ty)
-                    (symbol->string host) kind))
+                    (symbol->string host) kind
+                    (type-has-tag? ty "readable")))
         '())))
 
 (set! *undefined-hook* mod:undefined)
@@ -493,7 +500,7 @@
           (else (loop (cdr xs)
                       (string-append acc " | \"" (car xs) "\""))))))
 
-(define (mg-mod-grammar)
+(define (mg-mod-grammar readable?)
   (string-append
     "root ::= \"(\" sp \"patch\" sp idf sp onf sp hostf sp treef \")\" sp\n"
     "sp ::= [ \\n\\t]+\n"
@@ -506,7 +513,7 @@
     "treef ::= \"(\" sp \"tree\" sp tree sp \")\"\n"
     "tree ::= do | if | \"inherit\"\n"
     "do ::= \"(\" sp \"do\" sp effect+ \")\"\n"
-    "effect ::= loge | vfxe | transforme | spawne | emite\n"
+    "effect ::= " (if readable? "loge | vfxe" "loge | vfxe | transforme | spawne | emite") "\n"
     "loge ::= \"(\" sp \"log\" sp \"(\" sp \"text\" sp \"\\\"\" text \"\\\"\" sp \")\" sp \")\"\n"
     "vfxe ::= \"(\" sp \"vfx\" sp \"(\" sp \"fx\" sp \"\\\"\" fxname \"\\\"\" sp \")\" sp \")\"\n"
     "transforme ::= \"(\" sp \"transform\" sp \"(\" sp \"into\" sp transformtype sp \")\" sp \")\"\n"
@@ -523,10 +530,11 @@
     "cond-not ::= \"(\" sp \"not\" sp cond-param sp \")\"\n"
     "cond-fact ::= \"(\" sp \"fact\" sp factkey sp \"\\\"\" [01] \"\\\"\" sp \")\"\n"
     "factkey ::= " (mg-quoted-alternation (map symbol->string (mod-data 'fact-keys '()))) "\n"
-    "text ::= [^\\\"]+\n"
+    "text ::= [^\\\\\"]+\n"
     "fxname ::= " (mg-quoted-alternation *mod-fx*)))
 
-(define *mod-grammar* (mg-mod-grammar))
+(define *mod-grammar* (mg-mod-grammar #f))
+(define *mod-grammar-readable* (mg-mod-grammar #t))
 
 ;; Render a patch (plain s-expression data) back to one-line source text for
 ;; the prompt example. Quoted strings stay quoted; symbols/numbers print plain.
@@ -555,7 +563,7 @@
           ((string=? acc "") (loop (cdr xs) (car xs)))
           (else (loop (cdr xs) (string-append acc "\n" (car xs)))))))
 
-(define (mg-mod-prompt)
+(define (mg-mod-prompt readable?)
   (string-append
     "<|im_start|>system\n你是《渡口》的规则作者。只输出一条 Scheme 规则补丁，"
     "不要解释、不要 markdown、不要 JSON。格式严格如下：\n"
@@ -566,36 +574,50 @@
       (map (lambda (h) (string-append h "（" (mod-host-name h) "）："
                                        (mod-host-scene h)))
            (mod-host-types)))
-    "\n效果可用：(log (text \"台词\"))、(vfx (fx \"特效\"))、(transform (into fixture/stump))。\n"
-    "也可写 (spawn (type item/material/ore) (at host) (count 2))，但 spawn 必须与 transform 同写。\n"
-    "也可写 (emit (impulse strike) (to actor)) 打玩家一下，或 (to target) 打目标，但 emit 也必须与 transform 同写。\n"
-    "冲击也可写 (emit (impulse element) (to actor) (params (element fire)))，元素有："
-    (string-join (map symbol->string (mod-data 'elements '())) "、") "。\n"
-    "transform 目标：" (string-join (mod-data 'transform-types '()) "、") "。\n"
+    (if readable?
+        (string-append
+          "\n这个宿主是阅读型（readable）：E 只是阅读。效果只能用 (log (text \"台词\")) 和 (vfx (fx \"特效\"))，"
+          "不要写 transform / spawn / emit。台词是玩家此刻读到的一句话，用叙事口吻；"
+          "只写读到的内容本身，不要加系统口吻的确认、归档尾注，也不要照抄上面的情境原句。\n")
+        (string-append
+          "\n效果可用：(log (text \"台词\"))、(vfx (fx \"特效\"))、(transform (into fixture/stump))。\n"
+          "也可写 (spawn (type item/material/ore) (at host) (count 2))，但 spawn 必须与 transform 同写。\n"
+          "也可写 (emit (impulse strike) (to actor)) 打玩家一下，或 (to target) 打目标，但 emit 也必须与 transform 同写。\n"
+          "冲击也可写 (emit (impulse element) (to actor) (params (element fire)))，元素有："
+          (string-join (map symbol->string (mod-data 'elements '())) "、") "。\n"
+          "transform 目标：" (string-join (mod-data 'transform-types '()) "、") "。\n"))
     "可用树形：(do 效果 ...) 或 (if 条件 (do ...) (do ...))；条件写 (param 键 \"值\")、(not (param 键 \"值\")) 或 "
     "(fact 剧情事实 \"1\")（事实键：" (string-join (map symbol->string (mod-data 'fact-keys '())) "、") "）。\n"
     "特效只能是：" (string-join *mod-fx* "、") "。台词写一句中文，别超过 30 字。\n"
-    "transform 会把宿主变成另一种东西，用来表现一次性的世界变化。\n"
+    (if readable? "" "transform 会把宿主变成另一种东西，用来表现一次性的世界变化。\n")
     "示例：\n"
     (mg-expr->text (mod-data 'example '(patch)))
     "\n{retry}"
     "<|im_end|>\n<|im_start|>user\n{scene}\n为宿主 {type} 的事件 {kind} 写一条补丁<|im_end|>\n"
     "<|im_start|>assistant\n"))
 
-(define *mod-prompt-template* (mg-mod-prompt))
+(define *mod-prompt-template* (mg-mod-prompt #f))
+(define *mod-prompt-template-readable* (mg-mod-prompt #t))
 
 (define (mod:ensure-sampler)
   ;; Rebuild the grammar and prompt from data each time: a GM `reload` can
   ;; change data/mod.scm, and the sampler must pick up new hosts/fx/events.
-  (set! *mod-grammar* (mg-mod-grammar))
-  (set! *mod-prompt-template* (mg-mod-prompt))
-  (if (not *mod-smpl*)
-      (begin
-        (set! *mod-ctx* (llm-context-new *model* (list (cons 'n-ctx 2048))))
-        (set! *mod-smpl*
-              (llm-sampler-new *model*
-                (list (cons 'temp 0.2) (cons 'top-k 10) (cons 'top-p 0.9)
-                      (cons 'grammar *mod-grammar*)))))))
+  (set! *mod-grammar* (mg-mod-grammar #f))
+  (set! *mod-grammar-readable* (mg-mod-grammar #t))
+  (set! *mod-prompt-template* (mg-mod-prompt #f))
+  (set! *mod-prompt-template-readable* (mg-mod-prompt #t))
+  (when (not *mod-ctx*)
+    (set! *mod-ctx* (llm-context-new *model* (list (cons 'n-ctx 2048)))))
+  (when (not *mod-smpl*)
+    (set! *mod-smpl*
+          (llm-sampler-new *model*
+            (list (cons 'temp 0.2) (cons 'top-k 10) (cons 'top-p 0.9)
+                  (cons 'grammar *mod-grammar*)))))
+  (when (not *mod-smpl-readable*)
+    (set! *mod-smpl-readable*
+          (llm-sampler-new *model*
+            (list (cons 'temp 0.2) (cons 'top-k 10) (cons 'top-p 0.9)
+                  (cons 'grammar *mod-grammar-readable*))))))
 
 (define (mod:scene-line type)
   (mod-host-scene type))
@@ -614,28 +636,51 @@
 
 (define (mod:build-prompt type host kind scenario)
   (mod:ensure-sampler)
-  (string-fill *mod-prompt-template*
-    (list (cons "{type}" type)
-          (cons "{kind}" kind)
-          (cons "{scene}"
-                (string-append (mod:scene-line type) " "
-                               (mod:situation-line host kind scenario))))))
+  (let ((tpl (if (mod:readable-host? type)
+                 *mod-prompt-template-readable*
+                 *mod-prompt-template*)))
+    (string-fill tpl
+      (list (cons "{type}" type)
+            (cons "{kind}" kind)
+            (cons "{scene}"
+                  (string-append (mod:scene-line type) " "
+                                 (mod:situation-line host kind scenario)))))))
+
+(define (mod:readable-host? type)
+  (and type (type-has-tag? (string->symbol type) "readable")))
+
+;; A 1.7B model sometimes ends a lore line with a bookkeeping tail ("，已记录")
+;; because the prompt talks about learning a rule. The line is player-facing
+;; prose, not a system receipt, so drop the common tails before parsing.
+(define (mod:tidy-output s)
+  (let* ((a (string-replace-all s "，已记录" ""))
+         (b (string-replace-all a "。已记录。" ""))
+         (c (string-replace-all b "（已记录）" ""))
+         (d (string-replace-all c "(已记录)" ""))
+         (e (string-replace-all d "，已发现" ""))
+         (f (string-replace-all e "，已归档" "")))
+    f))
 
 (define (mod:generate type host kind scenario retry-text)
   (mod:ensure-sampler)
-  (llm-reset *mod-ctx*)
-  (llm-sampler-reset *mod-smpl*)
-  (let ((prompt (string-fill *mod-prompt-template*
-                  (list (cons "{type}" type) (cons "{kind}" kind)
-                        (cons "{scene}"
-                              (string-append (mod:scene-line type) " "
-                                             (mod:situation-line host kind scenario)))
-                        (cons "{retry}" retry-text)))))
-    (string-trim
-      (strip-special
-        (llm-generate *mod-ctx* *mod-smpl* prompt
-          (lambda (piece) #t)
-          (list (cons 'max-tokens 256) (cons 'parse-special #t)))))))
+  (let* ((readable (mod:readable-host? type))
+         (smpl (if readable *mod-smpl-readable* *mod-smpl*))
+         (tpl (if readable *mod-prompt-template-readable* *mod-prompt-template*))
+         (prompt (string-fill tpl
+                   (list (cons "{type}" type) (cons "{kind}" kind)
+                         (cons "{scene}"
+                               (string-append (mod:scene-line type) " "
+                                              (mod:situation-line host kind scenario)))
+                         (cons "{retry}" retry-text)))))
+    (llm-reset *mod-ctx*)
+    (llm-sampler-reset smpl)
+    (mod:tidy-output
+      (string-trim
+        (strip-special
+          (llm-generate *mod-ctx* smpl prompt
+            (lambda (piece) #t)
+            (list (cons 'max-tokens 256) (cons 'parse-special #t))))))))
+
 
 ;; One propose attempt: generate (or ask the test hook), parse, validate+sandbox.
 ;; Returns (ok errors raw patch-id). Errors feed the next attempt's prompt.
@@ -663,10 +708,13 @@
                      "。只输出修正后的补丁。\n")))
 
 (define (game:mod-propose type host kind scenario)
-  (let ((sig (mod:signature kind (string->symbol host))))
+  ;; Reading a stele is not a puzzle: one model try, then keep the authored
+  ;; line. Three retries just make the player wait for a lore line.
+  (let ((max-tries (if (mod:readable-host? type) 1 *mod-max-attempts*)))
+   (let ((sig (mod:signature kind (string->symbol host))))
     (let loop ((i 1) (retry "") (last #f))
       (let ((result (mod:attempt type host kind scenario retry)))
-        (if (or (car result) (>= i *mod-max-attempts*))
+        (if (or (car result) (>= i max-tries))
             ;; Remember the signature either way: a rejected proposal must not
             ;; make every subsequent E press ask the model again.
             (begin
@@ -676,7 +724,7 @@
                     (cadddr result) i))
             (loop (+ i 1)
                   (mod:retry-text (caddr result) (cadr result))
-                  result))))))
+                  result)))))))
 
 (define (game:mod-replay kind host)
   (let ((id (string->symbol host)))

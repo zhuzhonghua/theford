@@ -196,8 +196,9 @@ func _register_scene_entities() -> void:
 		main._entities["player"] = main.player
 		main._entity_types["player"] = "actor/person/player"
 		rows.append(["player", "actor/person/player", ["person", "player"], []])
-	# Creatures — authored in the scene with the slime sprite. Godot owns their
-	# bodies; Scheme gets hp/atk tags so the same rule path can hit and kill them.
+	# Creatures — hand-placed in scenes or built by the layout from map data.
+	# The body script carries its own species in `entity_type`; Scheme gets that
+	# type and reads hp/atk/xp/loot from the data row behind it.
 	var creature_idx: int = 0
 	for node in main.get_tree().get_nodes_in_group("creature"):
 		if not (node is Node2D):
@@ -205,7 +206,10 @@ func _register_scene_entities() -> void:
 		var eid := "creature:%s:%d" % [main._current_map_id, creature_idx]
 		creature_idx += 1
 		main._entities[eid] = node
-		main._entity_types[eid] = "actor/creature/slime"
+		var ctype := str(node.get("entity_type"))
+		if ctype == "":
+			ctype = "actor/creature/slime"
+		main._entity_types[eid] = ctype
 		node.set("main", main)
 		node.set("creature_id", eid)
 		# Nudge a spawn that landed on a tree/water cell to the nearest open
@@ -218,7 +222,8 @@ func _register_scene_entities() -> void:
 				if main._astar.is_in_boundsv(near) and not main._astar.is_point_solid(near):
 					node.position = main.nav._cell_center(near)
 					break
-		rows.append([eid, "actor/creature/slime", ["slime", "faction:wild"], []])
+		# Tags live on the data row; Godot only knows the species path.
+		rows.append([eid, ctype, [], []])
 	if rows.size() == 0:
 		return
 	# Fire-and-forget: Scheme has its own registry, nothing to absorb.
@@ -326,11 +331,13 @@ func _nearest_interactable(pos: Vector2, max_dist: float) -> String:
 
 ## Nearest live creature within `radius`, or null. Uses the creature group so
 ## a despawned slime (freed at the end of the frame) is skipped safely.
-func _nearest_creature(pos: Vector2, radius: float) -> Node2D:
+func _nearest_creature(pos: Vector2, radius: float, type := "") -> Node2D:
 	var best: Node2D = null
 	var best_d := radius
 	for node in main.get_tree().get_nodes_in_group("creature"):
 		if not is_instance_valid(node):
+			continue
+		if type != "" and str(node.get("entity_type")) != type:
 			continue
 		var d: float = pos.distance_to(node.position)
 		if d < best_d:

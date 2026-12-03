@@ -203,6 +203,11 @@ func _transform_entity(eid: String, new_type: String) -> void:
 			# next to the two logs that really did get picked up.
 			var sprite := node as Sprite2D
 			if sprite != null:
+				# The log art lives in the nature tileset. A transformed host may
+				# carry a different texture (the stele is a 16px rock), so load the
+				# tree sheet first: a 32x16 region on a 16x16 sheet renders as a
+				# black bar.
+				sprite.texture = load(TREE_TEXTURE)
 				sprite.region_enabled = true
 				sprite.region_rect = LOG_REGION
 				sprite.centered = true
@@ -216,6 +221,9 @@ func _transform_entity(eid: String, new_type: String) -> void:
 			# A stump growing back: restore the canopy and the blocking cell.
 			var sprite := node as Sprite2D
 			if sprite != null:
+				# Same reason as the stump above: a 48x48 canopy region only
+				# makes sense on the nature sheet, never on a 16px rock.
+				sprite.texture = load(TREE_TEXTURE)
 				# Generated maps remember their theme's canopy frame/tint on the
 				# node, so a regrown tree keeps the look of its own map.
 				var region: Rect2 = sprite.get_meta("tree_region", TREE_REGION)

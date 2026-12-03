@@ -31,6 +31,8 @@
 ;;   (log (text s))                   — s may be (prop role key)/(param key)
 ;;   (open)                           — host container toggles its open state
 ;;   (despawn)                        — host dies: leave the registry (Godot frees its node)
+;;   (killed)                         — host dies by its type data: drop loot, award xp,
+;;                                      print the death line, poof, then despawn
 ;;   (craft (station anvil))          — open the station's crafting panel
 ;;
 ;; Effects are returned as plain data for Godot:
@@ -266,7 +268,10 @@
            (if p p default)))
         (else default)))
 
-;; A text operand: a literal, (prop role key), or (param key).
+;; A text operand: a literal, (prop role key), or (param key). A prop that the
+;; instance did not set falls back to the type's default, so species text (a
+;; creature's bite-line / death-line) can live on the type row while overrides
+;; stay per instance.
 (define (resolve-value v roles params)
   (cond ((string? v) v)
         ((number? v) (number->string v))
@@ -275,8 +280,10 @@
          (cond ((eq? (car v) 'prop)
                 (let ((id (role-value roles (cadr v))))
                   (if id
-                      (let ((val (entity-prop id (caddr v))))
-                        (if val (resolve-value val roles params) ""))
+                      (let* ((val (entity-prop id (caddr v)))
+                             (fallback (if val #f (type-prop (entity-type id)
+                                                              (caddr v) #f))))
+                        (resolve-value (or val fallback "") roles params))
                       "")))
                ((eq? (car v) 'param)
                 (let ((val (alist-get params (cadr v))))
@@ -297,6 +304,7 @@
           ((eq? op 'log) (do-log args roles params))
           ((eq? op 'open) (do-open args roles))
           ((eq? op 'despawn) (do-despawn args roles))
+          ((eq? op 'killed) (do-killed args roles))
           ((eq? op 'craft) (do-craft args))
           (else
            (error (string-append "unknown effect op: "
@@ -402,6 +410,29 @@
     (when host
       (entity-destroy! host)
       (push-effect "despawn" host))))
+
+;; One death, driven entirely by the type row: loot, xp, the death line, a
+;; poof and the despawn. Species do not each need their own rule; a type with
+;; `(xp = 0)` and no `drop-type` still despawns and still prints its line.
+(define (do-killed args roles)
+  (let ((host (role-value roles 'host)))
+    (when host
+      (let* ((type (entity-type host))
+             (drop (type-prop type 'drop-type #f))
+             (count (type-prop type 'drop-count 1))
+             (xp (type-prop type 'xp 0))
+             (line (type-prop type 'death-line #f)))
+        (when drop
+          (let loop ((i 0))
+            (when (< i count)
+              (push-effect "spawn" drop host)
+              (loop (+ i 1)))))
+        (when (and (number? xp) (> xp 0))
+          (progress:add-xp! xp))
+        (when (and line (string? line) (not (string=? line "")))
+          (push-effect "log" line))
+        (push-effect "vfx" host "poof")
+        (do-despawn '() roles)))))
 
 ;; ---- effect tuples ---------------------------------------------------------
 

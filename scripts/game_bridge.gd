@@ -336,6 +336,9 @@ const ABSORBERS := {
 const REFRESH_TRIGGERS := {
 	"game:take": true, "game:talk": true, "game:greet": true,
 	"game:quest-target": true, "game:debug-give": true,
+	# A swing can kill a creature, and a kill grants xp; without a quests view
+	# the growth numbers (xp float, level-up card) would only catch up later.
+	"game:use": true,
 }
 
 func _absorb(fn: String, result: Variant) -> void:

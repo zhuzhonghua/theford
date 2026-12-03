@@ -26,6 +26,7 @@
 (require "game.data.maps")
 (require "game.data.people")
 (require "game.data.catalog")
+(require "game.data.types")
 
 (define *mg-tree-ids*
   '("tree-0" "tree-1" "tree-2" "tree-3" "tree-4" "tree-5"))
@@ -59,9 +60,24 @@
                         (string-append "#" (mg-fill-row (- w 2) ".") "#"))
                     acc)))))
 
-;; Place `count` single-cell walls outside the middle corridor. Returns
-;; (rows . final-state) so prop placement continues from the same stream.
-(define (mg-carve rows w h mid seed count)
+;; A wall candidate must not touch another wall: a random walk of single cells
+;; otherwise glues several into a wall of 64x48 tree sprites, which reads as a
+;; solid grove and hides whatever spawns behind it.
+(define (mg-wall-near? rows x y)
+  (let loop ((dy -1) (dx -1))
+    (cond ((> dy 1) #f)
+          ((> dx 1) (loop (+ dy 1) -1))
+          ((and (= dx 0) (= dy 0)) (loop dy (+ dx 1)))
+          ((string=? (substring (list-ref rows (+ y dy)) (+ x dx)
+                                (+ x dx 1)) "#")
+           #t)
+          (else (loop dy (+ dx 1))))))
+
+;; Place `count` single-cell walls outside the middle corridor. `gap?` keeps
+;; them from touching (a clearing wants scattered clumps, a fog-woods path can
+;; stay dense). Returns (rows . final-state) so prop placement continues from
+;; the same stream.
+(define (mg-carve rows w h mid seed count gap?)
   (let loop ((n 0) (rs rows) (st seed))
     (if (>= n count)
         (cons rs st)
@@ -70,7 +86,8 @@
                (s2 (mg-next s1))
                (y (+ 1 (modulo s2 (- h 2)))))
           (if (or (= y mid) (= y (- mid 1)) (= y (+ mid 1))
-                  (>= x (- w 2)))
+                  (>= x (- w 2))
+                  (and gap? (mg-wall-near? rs x y)))
               (loop (+ n 1) rs s2)
               (loop (+ n 1) (mg-set-cell rs x y w "#") s2))))))
 
@@ -145,9 +162,101 @@
                                   (car c) (cadr c)) acc))
                 (loop (+ n 1) s us acc)))))))
 
+;; Cells already taken by layout props: (kind id x y ...) → (x . y).
+(define (mg-prop-cells props)
+  (let loop ((ps props) (acc '()))
+    (if (null? ps)
+        acc
+        (let ((p (car ps)))
+          (if (and (list? p) (>= (length p) 4))
+              (loop (cdr ps) (cons (cons (caddr p) (cadddr p)) acc))
+              (loop (cdr ps) acc))))))
+
+;; A wild creature cell: same rules as a prop, plus a minimum row distance from
+;; the middle corridor. A spawning ground close to the path would chase every
+;; passing villager/player script; five rows out (80px) is further than a
+;; creature's sight, so the corridor stays walkable until someone goes hunting.
+(define (mg-pick-creature-cell rows w h mid st used)
+  (let loop ((r 2))
+    (if (< r 0)
+        #f
+        (or (mg-pick-creature-cell-r rows w h mid st used r)
+            (loop (- r 1))))))
+
+;; A spawn clearing. Movement needs a square of radius r; visibility needs one
+;; extra row *below* because a tree/wall sprite is 48px tall and anchored at its
+;; bottom edge: a tree three rows lower still paints over this cell, while a
+;; tree above is merely drawn behind. So the checked box is
+;; (x-r .. x+r, y-r .. y+r+1): no wall, tree, ore or NPC may sit there, which
+;; also guarantees every wander point around home is walkable.
+(define (mg-clear-spawn? rows used x y r)
+  (let loop ((dy (- r)) (dx (- r)))
+    (cond ((> dy (+ r 1)) #t)
+          ((> dx r) (loop (+ dy 1) (- r)))
+          (else
+           (let ((xx (+ x dx)) (yy (+ y dy)))
+             (if (and (mg-open rows xx yy)
+                      (not (mg-used? used xx yy)))
+                 (loop dy (+ dx 1))
+                 #f))))))
+
+;; One pass of the picker with a fixed clearing radius; the wrapper above
+;; relaxes the radius if a dense seed leaves no five-by-five gap.
+(define (mg-pick-creature-cell-r rows w h mid st used r)
+  (let loop ((tries 0) (s st))
+    (if (>= tries 200)
+        #f
+        (let* ((s1 (mg-next s))
+               (x (+ 2 (modulo s1 (- w 4))))
+               (s2 (mg-next s1))
+               (y (+ 1 (modulo s2 (- h 2)))))
+          (if (and (mg-open rows x y)
+                   (>= (abs (- y mid)) 5)
+                   ;; Two cells inside the border: the wall ring is drawn as a
+                   ;; band of 64x48 trees, which would otherwise cover the spawn
+                   ;; and eat most of its clearing.
+                   (>= x 2) (<= x (- w 3))
+                   (>= y 2) (<= y (- h 5))
+                   (mg-clear-spawn? rows used x y r)
+                   (not (mg-used? used x y)))
+              (list x y s2)
+              (loop (+ tries 1) s2))))))
+
+;; The map row lists species as (type-id count); each creature becomes a
+;; layout prop carrying its type and spritesheet path, so Godot builds the body
+;; without a second lookup. Result: (creature id x y type spritesheet-path).
+(define (mg-creature-props m rows w h mid st reserved props)
+  (let loop ((specs (table-ref m 'creatures '()))
+             (s st)
+             (us (append reserved (mg-prop-cells props)))
+             (n 0)
+             (acc '()))
+    (if (null? specs)
+        (reverse acc)
+        (let* ((type (car (car specs)))
+               (left (cadr (car specs)))
+               (key (string->symbol (type-field type 'sprite "creature:slime")))
+               (sprite (catalog-creature key)))
+          (if (or (not (number? left)) (<= left 0) (not sprite))
+              (loop (cdr specs) s us n acc)
+              (let ((c (mg-pick-creature-cell rows w h mid s us)))
+                (if c
+                    (loop (cons (list type (- left 1)) (cdr specs))
+                          (caddr c)
+                          (cons (cons (car c) (cadr c)) us)
+                          (+ n 1)
+                          (cons (list "creature"
+                                      (string-append "creature-" (number->string (+ n 1)))
+                                      (car c) (cadr c)
+                                      (symbol->string type)
+                                      sprite)
+                                acc))
+                    (loop (cdr specs) s us n acc))))))))
+
 ;; NPCs named by the map's data row travel with the layout, so Godot can build
 ;; them synchronously (no RPC round trip) before the player can walk in.
 ;; Result: (id x y display spritesheet-path).
+
 (define (mg-npc-props m rows w h mid st reserved)
   (let loop ((ids (table-ref m 'npcs '())) (s st) (acc '()))
     (if (null? ids)
@@ -263,7 +372,8 @@
          (watch-cell (list center-x (- mid 2)))
          (reserved (mg-pair-cells (append (list watch-cell entry-cell)
                                          door-cells gate-cells)))
-         (carved (mg-carve (mg-blank-rows w h) w h mid seed wall-count))
+         (wall-gap (table-ref m 'wall-gap #f))
+         (carved (mg-carve (mg-blank-rows w h) w h mid seed wall-count wall-gap))
          ;; Reserved cells are cleared and never given a wall, tree or ore.
          (rows (mg-clear-cells (car carved)
                                (append (list watch-cell entry-cell)
@@ -273,6 +383,10 @@
          (props (append (mg-props rows w h mid (cdr carved) sign-text reserved tree-ids)
                         (mg-npc-props m rows w h mid (cdr carved) reserved)
                         (if (null? ancient) '() (list ancient))))
+         ;; Creatures come last, so they never take a cell a sign, tree, ore or
+         ;; NPC already owns; their spawns stay five rows off the corridor.
+         (props (append props
+                        (mg-creature-props m rows w h mid (cdr carved) reserved props)))
          (npc-anchors (if (null? (table-ref m 'npcs '()))
                           '()
                           (list (list "watcher" center-x (- mid 2))

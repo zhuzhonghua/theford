@@ -17,6 +17,7 @@
     (list "place" "village" "village:riverbank")
     (list "assert-mod-check" "good" "ok")
     (list "assert-mod-check" "bad" "reject")
+    (list "assert-mod-check" "stele-transform" "reject")
 
     ;; ---- 1. log/vfx ---------------------------------------------------------
     (list "note" "第一段：台词与特效。装补丁后同一块石头按 E 会回话" "2.0")

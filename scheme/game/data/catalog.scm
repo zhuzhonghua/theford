@@ -39,9 +39,16 @@
                     (ferryman
                       (spritesheet = "assets/na/Actor/Character/Villager5/SpriteSheet.png")
                       (faceset = "assets/lsw/Faces/Actor/Character/Villager5/Faceset.png"))))
+    ;; creatures: sprite key -> spritesheet path. The key is the `sprite` field
+    ;; on a data/types.scm creature row, so generated maps can build the right
+    ;; body from the type data instead of a hardcoded scene list. Every sheet is
+    ;; the same 64x64 / 4x4 frame grid as the slime.
+    (creatures = (table
+                   (creature:slime = "assets/na/Actor/Monster/Slime4/Slime4.png")
+                   (creature:bat = "assets/na/Actor/Monster/BlueBat/SpriteSheet.png")
+                   (creature:mushroom = "assets/na/Actor/Monster/Mushroom/mushroom.png")))
     ;; music: key -> path
-    (music = (table
-               (village = "assets/na/Audio/Musics/4 - Village.ogg")))
+    (music = (table               (village = "assets/na/Audio/Musics/4 - Village.ogg")))
     ;; sfx: event key -> path relative to res://. The shell plays these by key
     ;; (Audio.play / Audio.set_ambience), so swapping an asset needs no GDScript
     ;; edit. `rain` is a looping ambience bed; the rest are one-shot cues.
@@ -95,6 +102,12 @@
   (let ((c (catalog-section 'characters)))
     (and c (let ((entry (table-ref c id)))
              (and entry (table-ref entry field))))))
+
+;; (catalog-creature key) — spritesheet path for a creature sprite key
+;; (creature:slime, creature:bat, ...), or #f. `key` is a symbol.
+(define (catalog-creature key)
+  (let ((c (catalog-section 'creatures)))
+    (and c (table-ref c key))))
 
 ;; (catalog-music key) — path string for a music track, or #f. `key` is a symbol.
 (define (catalog-music key)

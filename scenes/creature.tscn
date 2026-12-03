@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/creature.gd" id="1_creature"]
 [ext_resource type="Texture2D" path="res://assets/na/Actor/Monster/Slime4/Slime4.png" id="2_slime"]
 
-[node name="Slime" type="Sprite2D"]
+[node name="Creature" type="Sprite2D"]
 texture = ExtResource("2_slime")
 hframes = 4
 vframes = 4

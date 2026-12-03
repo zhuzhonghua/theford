@@ -81,9 +81,21 @@
       (scene = "procedural")
       (theme = "meadow")
       (seed = 2024)
-      (width = 24)
-      (height = 16)
+      ;; Room to breathe: the border walls are 64x48 tree sprites, so a 24x16
+      ;; clearing looked like a thicket. A bigger floor and fewer inner walls
+      ;; keep a real meadow between the path and the hunting grounds.
+      (width = 32)
+      (height = 20)
+      ;; Scatter, don't clump: adjacent single-cell walls would glue into a
+      ;; band of 64x48 trees across a clearing this small.
+      (walls = 3)
+      (trees = 3)
+      (wall-gap = #t)
       (sign-text = "空地木牌：雾散时能看到河对岸的集市灯火。")
+      ;; Hunting ground: species come from this map row; the layout puts them
+      ;; five rows off the corridor. One flier + one tank is the first taste of
+      ;; real danger on the way to the old ford.
+      (creatures = '((actor/creature/bat 1) (actor/creature/mushroom 1)))
       (anchors = '("entry" "center" "sign" "ore-1" "ore-2" "ancient-tree"
                    "gate-to-grove" "gate-to-oldford"))
       (portals = (list
@@ -110,7 +122,10 @@
       (portals = (list
                    (table (id = 'to-glade) (to = 'glade) (side = "west")
                           (at = "glade:gate-to-oldford") (label = "林间空地"))))
-      (npcs = '("ferryman")))))
+      (npcs = '("ferryman"))
+      ;; The endgame ground: two tanks and a flier, spawned far off the path so
+      ;; a passer-by is not jumped on the way to the sign.
+      (creatures = '((actor/creature/mushroom 2) (actor/creature/bat 1))))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.

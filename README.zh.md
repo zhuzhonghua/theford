@@ -87,11 +87,10 @@ ffmpeg -y -framerate 12 -i export/frames/f%06d.png -ss 0.5 \
 - **I** 打开背包面板：三行十格，显示物品图标与数量，装备的工具描金边；拾取时面板即时刷新；**点食物/药膏格即使用**（干粮回 3 点生命、药膏回 5，夹到上限，满血不浪费）
 - 工具要"装备"才生效：捡到斧头只是进背包，F 砍不动；在背包里点工具格装备
   （面板顶部"手"槽位框会显示图标，点它卸下）后 F 才挥得动。GM 也支持 `equip axe` / `unequip`
-- 河滩上有**史莱姆**：靠近会追人、贴身咬掉 1 点生命；F 优先打手边的史莱姆（比砍树优先），
-  斧头 3 下（power 3 对 8 血）击杀，掉落的凝胶会被磁吸进背包。HUD 底行显示 `Lv.n ♥ 生命 经验 本级/整级 手持`；
+- **野外生物是数据，不是脚本**：三种生物写在 `scheme/game/data/types.scm`（血量 / 咬人力度 / 击杀经验 / 掉落 / 台词），哪张图刷几只写在 `maps.scm`。河滩的**史莱姆**仍是村口练手怪（斧头 3 下、掉凝胶、不给经验）；雾林与旧渡口会刷**雾蝙蝠**（5 血、3 经验）和**毒伞菇**（12 血、咬 2 点、8 经验），且只生成在离主路 ≥5 格的地方，专门去猎才遇得到。F 优先打手边的生物（比砍树优先），尸体处掉凝胶并被磁吸进背包，经验走和任务同一条成长曲线（当场弹「经验 +N」与升级卡），死亡台词也来自类型行。HUD 底行显示 `Lv.n ♥ 生命 经验 本级/整级 手持`；
   生命归零出现结束画面（带死亡音效），按 **R** 从河口出生点重开
 - **经验会升级**：任务奖励的 xp 跨过阈值就升 Lv.，生命上限变大（10/12/14/16/18）、挥击加成 +1/级，升级当场回满。曲线在 `scheme/game/data/progress.scm`，存档只记经验
-- 村民看到史莱姆会**逃跑**，威胁离开后回到自己的日程
+- 村民看到生物会**逃跑**，威胁离开后回到自己的日程
 - **三幕剧情**：走到河滩自动开场 → 交完矿石后老王重铸绞盘 → 找张掌柜接「谁剪断了缆绳」（问原委、看泥印、看断缆）→ 找老王接「重开渡船」（问阿笋、接缆绳）→ 渡船重开、信送到对岸。剧情节点由 `scheme/game/story.scm` 的 beat/fact 决断，演出时按 E/Enter 逐句推进、Esc 跳过；剧情事实也进 NPC 的 prompt
 - 铁匠老王：接任务 → 捡 3 块铁矿石 → 交任务 → 完结
 - 陈婆/张掌柜：纯对话（本地 LLM 生成，逐次不同）
@@ -112,11 +111,11 @@ ffmpeg -y -framerate 12 -i export/frames/f%06d.png -ss 0.5 \
   `bag` 开关背包面板、`give ore 3` 塞物品、`equip axe` 装备工具、`volume` 查看音量、
   `quality off|medium` 查看或切换 AI 档位，`prompt smith village` 把该回合的 LLM prompt 打到控制台（含时辰/天气/日程情境行）；
   `story` 查看剧情事实、`story beat <id>` 手动触发 beat；
-  `hp` / `hurt 10` / `heal` 查看或改变生命、`slime smith` 把史莱姆引到村民旁、`restart` 重开、
+  `hp` / `hurt 10` / `heal` 查看或改变生命、`slime smith` 把史莱姆引到村民旁（`load creatures` 跑生物验收）、`restart` 重开、
   `save` 快存 / `loadgame` 快读 / `reload` 热重载；
   `load combat` / `load game-over` / `load flee` / `load audio` / `load volume` / `load quality` / `load prompt` / `load story` / `load story-chain` / `load ui-panels` / `load consume` 回放验收；输入 `help` 看全部指令。
   终端里用 `THEFORD_ACCEPTANCE=<name> THEFORD_ACCEPTANCE_QUIT=1` 无头回放会自动快跑（演出等待压缩、打字机直显，通常几秒到二十秒）；在窗口里用 GM `load` 手动观看则保持正常节奏。
-  批量跑全部验收用 `./scripts/run_acceptance.sh`（默认 4 个进程并行，`JOBS=8` 可调；默认 `THEFORD_AI_QUALITY=off`）；22 个脚本约 70 秒，失败会打印对应日志。并行而非串行是因为每个脚本独立进程、冷启动和模型加载重复，而 note/wait 早已在 headless 模式下压缩为 1 帧
+  批量跑全部验收用 `./scripts/run_acceptance.sh`（默认 4 个进程并行，`JOBS=8` 可调；默认 `THEFORD_AI_QUALITY=off`）；30 个脚本约 70 秒，失败会打印对应日志。并行而非串行是因为每个脚本独立进程、冷启动和模型加载重复，而 note/wait 早已在 headless 模式下压缩为 1 帧
 - 也可以直接输入中文：`让老王去酒馆`、`把时间暂停`，本地模型会翻译成一条确定性指令
   （`npc smith inn-yard drinking`、`speed 0`）再执行，日志里会显示 `LLM → …`。
   生成受 grammar 约束，模型只能输出合法指令
