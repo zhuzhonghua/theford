@@ -22,6 +22,7 @@ func register_all() -> void:
 	Effects.register("scene", _effect_scene)
 	Effects.register("say", _effect_say)
 	Effects.register("mod-request", _effect_mod_request)
+	Effects.register("read-request", _effect_read_request)
 	Effects.register("craft", _effect_craft)
 
 ## An event with no authored rule asks the mod layer for a patch. Generation is
@@ -29,6 +30,13 @@ func register_all() -> void:
 func _effect_mod_request(args: Array) -> void:
 	if args.size() >= 3:
 		await main.runtime._handle_mod_request(args)
+
+## Reading is prose, not a rule patch: open the narrator panel. It shows the
+## authored line at once and streams one optional model detail through the
+## same token path as NPC chat.
+func _effect_read_request(args: Array) -> void:
+	if args.size() >= 3:
+		main.runtime._handle_read_request(args)
 
 ## E on a crafting station: Scheme decided the station, the panel asks craft.scm
 ## for its recipes. No recipe state lives here either.

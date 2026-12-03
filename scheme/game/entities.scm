@@ -83,6 +83,21 @@
 (define (entity-prop id key)
   (alist-get (entity-props id) key))
 
+;; Authored prose can change with a fact. A readable with `text-when-fact`
+;; shows `text-when` once that fact is 1, otherwise its normal `text`. Kept
+;; in data so reading stays a verb and the world is not rewritten.
+(define (entity-read-text id)
+  (let* ((base (entity-prop id 'text))
+         (fact (entity-prop id 'text-when-fact))
+         (alt (entity-prop id 'text-when))
+         (key (if (symbol? fact) fact
+                  (if (string? fact) (string->symbol fact) #f)))
+         (v (if key (story:fact key) #f)))
+    (if (and (string? alt)
+             (or (eq? v #t) (equal? v 1) (equal? v "1")))
+        alt
+        (if (string? base) base ""))))
+
 (define (entity-set-prop! id key value)
   (let ((e (entity-get id)))
     (when e

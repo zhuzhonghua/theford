@@ -391,10 +391,10 @@
     (if (and (string=? kind "impulse/handle")
              ty
              (mod-host? ty)
+             (not (type-has-tag? ty "readable"))
              (not (assoc sig *mod-pending*)))
         (list (list "mod-request" (symbol->string ty)
-                    (symbol->string host) kind
-                    (type-has-tag? ty "readable")))
+                    (symbol->string host) kind))
         '())))
 
 (set! *undefined-hook* mod:undefined)
@@ -758,8 +758,10 @@
                (host (if (string? raw-host) (string->symbol raw-host) raw-host))
                (patch (list 'patch (list 'id id) (list 'on on)
                             (list 'host host) (list 'tree tree))))
-          (if (and host (car (mod:validate patch))
-                    (car (mod:sandbox patch)))
+          (if (and host
+                   (not (type-has-tag? host "readable"))
+                   (car (mod:validate patch))
+                   (car (mod:sandbox patch)))
               (begin
                 (set! *learned-rules*
                       (cons (list id on (mod:selector-from-plain sel) tree)

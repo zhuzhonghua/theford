@@ -36,6 +36,7 @@ const OPS := {
 	"assert-craft-icons": "op_assert_craft_icons",
 	"assert-craft-button-stable": "op_assert_craft_button_stable",
 	"assert-dialog": "op_assert_dialog",
+	"assert-dialog-text": "op_assert_dialog_text",
 	"assert-dialog-fit": "op_assert_dialog_fit",
 	"assert-tidy": "op_assert_tidy",
 	"assert-panel-item": "op_assert_panel_item",
@@ -715,6 +716,18 @@ func op_assert_dialog(step: Array, ctx: Object) -> String:
 		return "期望%s，实际%s" % [
 				"打开" if want_open else "关闭",
 				"打开" if ctx.main.dialog_ui.is_open else "关闭"]
+	return ""
+
+func op_assert_dialog_text(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-dialog-text 缺少文本"
+	if ctx.main.dialog_ui == null or not ctx.main.dialog_ui.is_open:
+		return "叙述框没有打开"
+	var needle := str(step[1])
+	ctx._current.text = "断言：叙述框含 " + needle
+	var have: String = ctx.main.dialog_ui.dialog_text()
+	if not needle in have:
+		return "叙述框里没有「%s」：%s" % [needle, have]
 	return ""
 
 func op_assert_dialog_fit(step: Array, ctx: Object) -> String:

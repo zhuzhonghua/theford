@@ -49,7 +49,9 @@
 
     (list "note" "走到木牌前按 E 读：新地图的内容文本走同一套规则，不是硬编码" "2.2")
     (list "walk-interact")
-    (list "assert-log" "旧渡口木牌")
+    (list "assert-dialog" "open")
+    (list "assert-dialog-text" "旧渡口木牌")
+    (list "close-dialog")
 
     (list "note" "回程：每张图的落点都在回程门旁边，按原路一趟趟走回去" "2.2")
     (list "walk" "gate-to-glade")

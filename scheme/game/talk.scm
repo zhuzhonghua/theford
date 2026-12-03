@@ -14,9 +14,11 @@
 (require "game.data.rumor")
 (require "game.time")
 (require "game.llm")
+(require "game.data.types")
 (require "game.npcs")
 (require "game.quest")
 (require "game.story")
+(require "game.entities")
 
 ;; ---- topic menu per NPC, depending on its quest's state ---------------------
 ;; The quest giver's menu comes from the current stage's data (the accepted
@@ -116,6 +118,58 @@
 ;; Debug: what would the target hear from the rumor channel right now, as
 ;; (source-id line) — or () when no edge or no matching learned line. Runs no
 ;; model and changes no state, so acceptance can assert propagation rules.
+;; ---- readable fixtures: narrator, not rule author ---------------------------
+;; A stele/sign/old tree has authored prose. E reads it. When the local model is
+;; available we append one streamed detail, using the same generation, streaming
+;; and situation cache as NPC chat. There is no grammar, parser, validator or
+;; sandbox because prose changes no world state.
+
+(define *read-line-hook* #f)
+
+(define (game:debug-set-read-line line)
+  (set! *read-line-hook* line)
+  line)
+
+(define (read-key host)
+  (learn-key (string->symbol host) 'read #f))
+
+(define (read-tokens)
+  (cond ((eq? *ai-quality* 'low) 32)
+        ((eq? *ai-quality* 'high) 48)
+        (else 40)))
+
+(define (build-read-prompt name text)
+  (let* ((now (clock-at *tick*))
+         (hour (cadr now)))
+    (string-fill *read-prompt-template*
+      (list (cons "{readsys}" *read-sys*)
+            (cons "{name}" name)
+            (cons "{text}" text)
+            (cons "{day}" (number->string (car now)))
+            (cons "{hour}" (two-digit hour))
+            (cons "{minute}" (two-digit (caddr now)))
+            (cons "{weather}" (situation-label *weather-labels* (current-weather)))
+            (cons "{story}" (story:prompt-line))))))
+
+;; (base flavor source) — source = llm|cache|canned|stub|fallback.
+;; The authored line is always first; the model may only add one detail.
+(define (game:read host)
+  (let* ((id (if (symbol? host) host (string->symbol host)))
+         (ty (entity-type id))
+         (name (type-name ty))
+         (base (entity-read-text id))
+         (key (read-key host)))
+    (cond (*read-line-hook* (list base *read-line-hook* "stub"))
+          ((learn-get key) (list base (learn-get key) "cache"))
+          ((not (ai-asks?)) (list base "" "canned"))
+          (else
+           (let ((line (generate-line (build-read-prompt name base) (read-tokens))))
+             (cond ((string=? line "")
+                    (list base "" "fallback"))
+                   (else
+                    (learn-put! key line)
+                    (list base line "llm"))))))))
+
 (define (game:debug-rumor target topic)
   (let ((r (rumor-for (string->symbol target) (topic-key topic))))
     (if r

@@ -2431,7 +2431,7 @@ position = Vector2(360, 392)
 metadata/entity_id = "winch"
 metadata/entity_type = "fixture/clue/winch"
 metadata/entity_tags = ["clue", "rope"]
-metadata/entity_props = [["text", "绞盘：老王重打的铁绞盘。把新缆绳绕上去再拉紧——先找阿笋问清旧缆绳为什么被剪。"]]
+metadata/entity_props = [["text", "绞盘：老王重打的铁绞盘。把新缆绳绕上去再拉紧——先找阿笋问清旧缆绳为什么被剪。"], ["text-when-fact", "ford.ferry-open"], ["text-when", "渡船已经重开，缆绳接得牢牢的。"]]
 
 [node name="Stand" type="Polygon2D" parent="Winch"]
 polygon = PackedVector2Array(-13, 6, 13, 6, 9, 10, -9, 10)

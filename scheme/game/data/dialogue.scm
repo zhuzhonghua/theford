@@ -63,5 +63,14 @@
     (sleep = "睡觉")
     (idle = "发呆")))
 
+;; Readable fixtures take the same LLM plumbing as NPC chat, but the speaker
+;; is the narrator: one concrete detail appended to the authored inscription.
+;; No schema, no world mutation, no sandbox.
+(define *read-sys*
+  "你是《渡口》的叙述者。玩家正在阅读一件旧物。只输出一句补充描写，不要加引号、名字前缀或系统口吻，不要复述原文，不要写好几段。整句不超过 30 个字。")
+
+(define *read-prompt-template*
+  "<|im_start|>system\n{readsys}<|im_end|>\n<|im_start|>user\n物件：{name}\n原文：{text}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}。\n{story}\n请补一句玩家此刻读到的细节。<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
+
 (define *prompt-template*
   "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{story}\n{rumor}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")

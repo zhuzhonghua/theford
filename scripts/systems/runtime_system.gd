@@ -141,37 +141,21 @@ func mod_scenario(host_id: String) -> Array:
 	out.append("nearby=" + ", ".join(PackedStringArray(near)))
 	return out
 
-func _host_text(host: String) -> String:
-	var node: Variant = main._entities.get(host, null)
-	if not is_instance_valid(node):
-		return ""
-	var props: Array = node.get_meta("entity_props", [])
-	for p in props:
-		if p is Array and p.size() >= 2 and str(p[0]) == "text":
-			return str(p[1])
-	return ""
+func _handle_read_request(args: Array) -> void:
+	if args.size() < 3 or main.dialog_ui == null:
+		return
+	if main.dialog_ui.is_open:
+		return
+	main.dialog_ui.open_lore(str(args[0]), str(args[1]), str(args[2]))
 
 func _handle_mod_request(args: Array) -> void:
-	if args.size() < 3:
+	if _mod_busy or args.size() < 3:
 		return
+	_mod_busy = true
 	var typ := str(args[0])
 	var host := str(args[1])
 	var kind := str(args[2])
-	var readable: bool = args.size() >= 4 and bool(args[3])
-	# Readable fixtures already carry their authored line. Show it at once so
-	# first-time reading never waits on the model. While a proposal is in
-	# flight, another E still re-reads that line instead of doing nothing; the
-	# learned line takes over on a later E.
-	if readable:
-		var base := _host_text(host)
-		Effects.dispatch([["log", base if not base.is_empty() else "……"]])
-		if _mod_busy:
-			return
-	elif _mod_busy:
-		return
-	_mod_busy = true
-	if not readable:
-		_log_line("LLM 提议中：给 %s 的 %s 补一条规则…" % [typ, kind])
+	_log_line("LLM 提议中：给 %s 的 %s 补一条规则…" % [typ, kind])
 	var scenario: Array = mod_scenario(host)
 	var reply: Variant = await Game.call_async("game:mod-propose", [typ, host, kind, scenario])
 	if reply is Array and reply.size() >= 4:
@@ -181,10 +165,6 @@ func _handle_mod_request(args: Array) -> void:
 			_log_line("规则已学会：%s%s（LLM 提议，Scheme 决断）" % [str(reply[3]), retry_note])
 			if main.hud_bar != null:
 				main.hud_bar.show_learned(str(reply[3]) + retry_note, true)
-		elif readable:
-			# A lore line is not worth a technical error card. The authored
-			# text already showed; just say the writing stays illegible.
-			_log_line("这行字被水磨得更淡了，读不出更多。")
 		else:
 			var errs := ""
 			if reply[1] is Array:
@@ -197,7 +177,7 @@ func _handle_mod_request(args: Array) -> void:
 			and fresh is Array and fresh.is_empty():
 		main.hud_bar.clear_learned()
 	var replay: Variant = await Game.call_async("game:mod-replay", [kind, host])
-	if replay is Array and not readable:
+	if replay is Array:
 		Effects.dispatch(replay)
 	_mod_busy = false
 

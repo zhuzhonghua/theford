@@ -46,12 +46,15 @@
     ;; Extra E presses close a dialogue if E fell through to a nearby villager
     ;; instead of the clue; a real player would just press E again to leave it.
     (list "press" "E") (list "press" "E") (list "press" "E")
+    (list "close-dialog")
     (list "walk" "river-mud")
     (list "press" "E") (list "press" "E") (list "press" "E")
+    (list "close-dialog")
     ;; The second target only becomes the active objective after the first
     ;; one is delivered, so the rope needs a second visit.
     (list "walk" "rope-end")
     (list "press" "E") (list "press" "E") (list "press" "E")
+    (list "close-dialog")
     (list "assert-quest" "clues" "completed")
     (list "assert-xp" "70")
 

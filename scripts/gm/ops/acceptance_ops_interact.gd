@@ -24,6 +24,7 @@ const OPS := {
 	"set-volume": "op_set_volume",
 	"reload-audio-settings": "op_reload_audio_settings",
 	"delete-save": "op_delete_save",
+	"read-stub": "op_read_stub",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -151,6 +152,12 @@ func op_craft(step: Array, ctx: Object) -> String:
 	await ctx.main.craft_ui.craft(str(step[1]))
 	await ctx._pause(0.5)
 	return ""
+
+func op_read_stub(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "read-stub 缺台词"
+	var r: Variant = await Game.call_async("game:debug-set-read-line", [str(step[1])])
+	return "" if r is String else "read-stub 没有返回台词"
 
 func op_close_dialog(step: Array, ctx: Object) -> String:
 	# Pressing E near an NPC again reopens the dialog (correct gameplay).

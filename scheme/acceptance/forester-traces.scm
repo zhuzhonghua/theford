@@ -38,6 +38,7 @@
     (list "press" "E")
     (list "assert-quest-progress" "forester-traces" "1" "1" "1")
     (list "assert-quest-progress" "forester-traces" "2" "0" "2")
+    (list "close-dialog")
 
     (list "note" "注入两块矿石后回去交差：xp 与干粮奖励入包" "2.4")
     (list "gm" "give ore 2")

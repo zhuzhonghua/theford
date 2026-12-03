@@ -47,6 +47,10 @@ var _stream_buf := ""
 var _pages := PackedStringArray()
 var _page_index := 0
 var _source_base := ""
+## Readable-fixture narrator: no portrait, no topic menu, base text plus one
+## optional streamed model detail. The learned/decision machinery stays off.
+var _lore_mode := false
+var _stream_base := ""
 
 func _ready() -> void:
 	visible = false
@@ -77,6 +81,9 @@ func apply_font(f: Font) -> void:
 ## ------------------------------------------------------------------ flow --
 
 func open_npc(npc: Node2D) -> void:
+	_lore_mode = false
+	_stream_base = ""
+	_portrait.visible = true
 	_npc_id = npc.npc_id
 	await _set_portrait(_npc_id)
 	_base_name = npc.display_name
@@ -122,11 +129,72 @@ func close() -> void:
 	_pages.clear()
 	_page_index = 0
 	_source_base = ""
+	_lore_mode = false
+	_stream_base = ""
 	_set_source("")
+
+## E on a readable fixture: authored line immediately, then the same streamed
+## model path NPCs use may append one detail. No topics, no world mutation.
+func open_lore(host: String, title: String, text: String) -> void:
+	_lore_mode = true
+	_npc_id = ""
+	_base_name = title
+	_name_label.text = title
+	_portrait.visible = false
+	_source_base = ""
+	_set_source("")
+	_clear_menu()
+	_text.text = text
+	_pages.clear()
+	_page_index = 0
+	_stream_base = text
+	_stream_buf = ""
+	_fit_box(true)
+	visible = true
+	is_open = true
+	Modals.push(self)
+	Audio.play("dialog-open")
+	_stream_live = true
+	var out: Variant = await Game.call_async("game:read", [host])
+	_stream_live = false
+	_stream_buf = ""
+	if not is_open:
+		return
+	var base := text
+	var flavor := ""
+	var source := ""
+	if out is Array:
+		if out.size() >= 1:
+			base = str(out[0])
+		if out.size() >= 2:
+			flavor = str(out[1])
+		if out.size() >= 3:
+			source = str(out[2])
+	_stream_base = ""
+	var full := base
+	if not flavor.is_empty():
+		full += "\n" + flavor
+	# The whole text is shown now; paging still applies if it grew long.
+	_show_reply(full, true)
+	_set_source(_lore_source_text(source))
+
+func _lore_source_text(source: String) -> String:
+	match source:
+		"llm": return "叙述 · AI 实时生成"
+		"cache": return "叙述 · 村庄记得"
+		"stub": return "叙述 · 预置"
+		"canned": return "叙述 · 预置"
+		"fallback": return "叙述 · 模型未产出"
+		_: return ""
 
 ## Id of the npc currently being talked to, "" when the panel is closed.
 func current_npc_id() -> String:
 	return _npc_id if is_open else ""
+
+## Current visible panel text; acceptance uses it to prove a readable fixture
+## showed its authored line or the narrator's detail.
+func dialog_text() -> String:
+	return _text.text
 
 func _clear_menu() -> void:
 	# queue_free, not free: a choice button is often inside its own pressed
@@ -153,7 +221,7 @@ func _add_choice(label: String, topic_key: String, hotkey: int) -> void:
 func _add_choices_after_reply() -> void:
 	_clear_menu()
 	var leave := Button.new()
-	leave.text = "1. 再见"
+	leave.text = "1. 离开" if _lore_mode else "1. 再见"
 	if cjk_font:
 		leave.add_theme_font_override("font", cjk_font)
 		leave.add_theme_font_size_override("font_size", 24)
@@ -330,7 +398,12 @@ func _on_stream_pieces(pieces: PackedStringArray) -> void:
 	# Show only what fits on one page: the rest is still in _stream_buf and
 	# will be written into the talk panel as pages once the line is complete.
 	var pages := _split_pages(shown)
-	_text.text = pages[0] if not pages.is_empty() else shown
+	var first := pages[0] if not pages.is_empty() else shown
+	# A narrator panel keeps the authored line visible while the detail streams.
+	if not _stream_base.is_empty():
+		_text.text = _stream_base + "\n" + first
+	else:
+		_text.text = first
 	_text.visible_ratio = 1.0
 	_fit_box()
 	# The Audio autoload throttles this per key, so a fast token stream still

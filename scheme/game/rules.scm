@@ -237,10 +237,25 @@
               (loop (cdr rs))))))
     ;; Only the top-level event may ask the mod layer; nested impulses that
     ;; find no answer stay undefined instead of spawning a storm of proposals.
-    (if (and (not answered) (= *depth* 1) *undefined-hook*)
-        (let ((extra (*undefined-hook* kind (role-value roles 'host))))
-          (if extra
-              (set! *fire-effects* (append *fire-effects* extra))))))
+    ;; Readable hosts stop here: E means "read", which is prose, not a world
+    ;; mutation. They go to the narrator panel, never to rule proposal.
+    (if (and (not answered) (= *depth* 1))
+        (let* ((host (role-value roles 'host))
+               (ty (and host (entity-get host) (entity-type host)))
+               (readable (and ty (string=? kind "impulse/handle")
+                              (type-has-tag? ty "readable"))))
+          (cond
+            (readable
+             (set! *fire-effects*
+                   (append *fire-effects*
+                           (list (list "read-request" (symbol->string host)
+                                       (type-name ty)
+                                       (let ((v (entity-prop host 'text)))
+                                         (if (string? v) v "")))))))
+            (*undefined-hook*
+             (let ((extra (*undefined-hook* kind host)))
+               (if extra
+                   (set! *fire-effects* (append *fire-effects* extra)))))))))
   (set! *depth* (- *depth* 1)))
 
 ;; ---- effects ---------------------------------------------------------------
@@ -500,11 +515,18 @@
 ;; E: the active verb on a thing. Rules decide what "handle" means for a sign
 ;; or a chest.
 (define (game:handle actor target)
-  (let ((actor (string->symbol actor))
-        (target (string->symbol target)))
-    (fire "impulse/handle"
-          (make-roles target actor #f target)
-          '())))
+  (let* ((actor (string->symbol actor))
+         (target (string->symbol target))
+         (ty (entity-type target)))
+    ;; Reading is a verb, not a rule. A readable fixture always opens the
+    ;; narrator panel: authored prose now, optional model detail later. It
+    ;; never enters rule dispatch or the dynamic-rule proposal path.
+    (if (type-has-tag? ty "readable")
+        (list (list "read-request" (symbol->string target) (type-name ty)
+                    (entity-read-text target)))
+        (fire "impulse/handle"
+              (make-roles target actor #f target)
+              '()))))
 
 ;; Debug entry for the rule engine: fires an arbitrary event and reports both
 ;; the candidate rule ids and the effects.
