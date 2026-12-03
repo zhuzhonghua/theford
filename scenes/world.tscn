@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://scenes/herb.tscn" id="15_herb"]
 [ext_resource type="Texture2D" path="res://assets/na/Actor/Character/Villager3/SpriteSheet.png" id="16_axun"]
 [ext_resource type="Texture2D" path="res://assets/na/Items/Resource/Rock.png" id="17_stele"]
+[ext_resource type="Texture2D" path="res://assets/na/Items/Tool/Mortar.png" id="18_mortar"]
 
 [node name="World" type="Node2D" unique_id=1932246936]
 y_sort_enabled = true
@@ -2356,6 +2357,15 @@ texture = ExtResource("9_7iits")
 npc_id = "apothecary"
 display_name = "陈婆"
 
+[node name="Mortar" type="Sprite2D" parent="." groups=["interactable"]]
+position = Vector2(240, 160)
+texture_filter = 1
+texture = ExtResource("18_mortar")
+offset = Vector2(0, -4)
+metadata/entity_id = "mortar:village"
+metadata/entity_type = "fixture/mortar"
+metadata/entity_tags = ["stone", "workbench"]
+
 [node name="Innkeeper" type="Sprite2D" parent="." unique_id=112223891 instance=ExtResource("6_lakw3")]
 position = Vector2(488, 280)
 texture = ExtResource("10_oo54l")
@@ -2479,6 +2489,9 @@ position = Vector2(168, 120)
 
 [node name="apothecary-stand" type="Marker2D" parent="Anchors"]
 position = Vector2(184, 128)
+
+[node name="mortar-stand" type="Marker2D" parent="Anchors"]
+position = Vector2(240, 176)
 
 [node name="herb-1" type="Marker2D" parent="Anchors"]
 position = Vector2(136, 160)

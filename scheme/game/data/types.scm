@@ -149,6 +149,11 @@
       (name = "药膏")
       (tags = '("medicine" "salve"))
       (sprite = "item:salve")
+      ;; Gel from creature drops plus a herb makes a fresh salve at 陈婆's
+      ;; mortar. This is the repeatable sink: salve is consumed, gel keeps
+      ;; coming back from hunts.
+      (station = 'mortar)
+      (makeup = '((item/material/gel 1) (item/material/herb 1)))
       (props = (table
                  (heal = 5))))
     (item/weapon
@@ -158,9 +163,11 @@
       (name = "铁剑")
       (tags = '("weapon:sword"))
       (sprite = "item:sword")
-      ;; Craftable at the anvil: three ore become a sword.
+      ;; Craftable at the anvil: three ore and one gel. Slime gel quenches
+      ;; the blade, so creature drops feed the forge instead of sitting in
+      ;; the bag as a dead number.
       (station = 'anvil)
-      (makeup = '((item/material/ore 3)))
+      (makeup = '((item/material/ore 3) (item/material/gel 1)))
       (props = (table
                  (power = 4))))
     (fixture/tree
@@ -236,6 +243,12 @@
       (name = "table")
       (tags = '("surface"))
       (sprite = "fixture:table"))
+    ;; The apothecary's mortar is the second crafting station. Same data
+    ;; contract as the anvil: `fixture/mortar` names the station, and any
+    ;; recipe with `(station = 'mortar)` shows up here.
+    (fixture/mortar
+      (name = "药臼")
+      (tags = '("stone" "workbench")))
     ;; The smithy anvil is both scenery and a crafting station: its type name
     ;; labels the craft panel, and `(station = 'anvil)` on a type makes that
     ;; type craftable here (see craft.scm).

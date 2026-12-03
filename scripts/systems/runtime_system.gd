@@ -59,6 +59,8 @@ func update_verb_hint() -> void:
 								hint = "E 查看渡船" if _fact_true("ford.ferry-open") else "E 接缆绳"
 							elif inter == "axun":
 								hint = "E 问阿笋"
+							elif itype == "fixture/mortar":
+								hint = "E 调药"
 							else:
 								hint = "E 查看线索"
 						"npc":

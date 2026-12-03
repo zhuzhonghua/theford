@@ -30,7 +30,7 @@
       (zone = "peaceful")
       (music = "village")
       (scene = "scenes/world.tscn")
-      (anchors = '("herb-garden" "apothecary-stand" "herb-1" "herb-2" "herb-3" "herb-4" "herb-5" "herb-6"
+      (anchors = '("herb-garden" "apothecary-stand" "mortar-stand" "herb-1" "herb-2" "herb-3" "herb-4" "herb-5" "herb-6"
                    "inn" "inn-yard" "riverbank" "village-square"
                    "smith-home" "apothecary-home" "innkeeper-home" "smithy-door"
                    "river-mud" "rope-end" "winch" "axun-stand" "axun-spot"

@@ -69,6 +69,10 @@
       (on = "impulse/handle")
       (host = (table (type = 'fixture/anvil)))
       (tree = '(do (craft (station anvil)))))
+    (fixture/mortar-craft
+      (on = "impulse/handle")
+      (host = (table (type = 'fixture/mortar)))
+      (tree = '(do (craft (station mortar)))))
 
     ;; ---- sign: E reads the board -----------------------------------------
     ;; The text is per-instance data (props/text) supplied by the map, so the
