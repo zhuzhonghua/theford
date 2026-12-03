@@ -24,6 +24,7 @@ const OPS := {
 	"assert-scene-entity": "op_assert_scene_entity",
 	"assert-near-entity": "op_assert_near_entity",
 	"assert-bag": "op_assert_bag",
+	"assert-bag-at-most": "op_assert_bag_at_most",
 	"assert-held": "op_assert_held",
 	"assert-bag-slots": "op_assert_bag_slots",
 	"assert-panel": "op_assert_panel",
@@ -523,6 +524,25 @@ func op_assert_bag(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：背包 %s x%d" % [want_item, want_n]
 	if have != want_n:
 		return "期望 %s x%d，实际 x%d" % [want_item, want_n, have]
+	return ""
+
+## Upper bound on a stack. Healing may take several mouthfuls depending on
+## how many bites landed, so the script checks "at least one was used" (count
+## <= initial - 1) instead of pinning an exact count.
+func op_assert_bag_at_most(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-bag-at-most 需要类型与上限"
+	var cap_item := str(step[1])
+	var cap_n := int(step[2])
+	var cap_view: Variant = await Game.call_async("game:bag", [])
+	var cap_have := 0
+	if cap_view is Array and cap_view.size() >= 1 and cap_view[0] is Array:
+		for row in cap_view[0]:
+			if row is Array and row.size() >= 2 and str(row[0]) == cap_item:
+				cap_have = int(row[1])
+	ctx._current.text = "断言：背包 %s ≤ %d" % [cap_item, cap_n]
+	if cap_have > cap_n:
+		return "%s 有 x%d，超过上限 %d" % [cap_item, cap_have, cap_n]
 	return ""
 
 func op_assert_held(step: Array, ctx: Object) -> String:

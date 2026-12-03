@@ -142,7 +142,7 @@ func _ready() -> void:
 	mech.setup(font)
 	bag_ui = BagPanel.new()
 	add_child(bag_ui)
-	bag_ui.setup(font)
+	bag_ui.setup(font, self)
 	container_ui = ContainerPanel.new()
 	add_child(container_ui)
 	container_ui.setup(font)

@@ -77,6 +77,8 @@
                  (path = "assets/lsw/Items/herb.png"))
                (item:meat
                  (path = "assets/na/Items/Food/Meat.png"))
+               (item:salve
+                 (path = "assets/lsw/Items/salve.png"))
                (item:sword
                  (path = "assets/na/Items/Tool/Sword.png"))
                (item:iron-axe

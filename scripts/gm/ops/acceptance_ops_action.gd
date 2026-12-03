@@ -23,6 +23,7 @@ const OPS := {
 	"walk-to-creature": "op_walk_to_creature",
 	"walk-attack": "op_walk_attack",
 	"attack": "op_attack",
+	"click-bag-until-full": "op_click_bag_until_full",
 	"mod-eval": "op_mod_eval",
 }
 
@@ -250,6 +251,26 @@ func op_attack(step: Array, ctx: Object) -> String:
 	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
 	return ""
+
+## Click a bag cell until the player is full. A player eats several mouthfuls
+## when one is not enough, so the replay does the same instead of assuming one
+## heal always caps out. Stops as soon as game:hp reports hp == max.
+func op_click_bag_until_full(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "click-bag-until-full 需要类型"
+	if ctx.main.bag_ui == null or not ctx.main.bag_ui.is_open:
+		return "背包面板没有打开"
+	var type_id := str(step[1])
+	ctx._current.text = "点 %s 直到回满" % type_id
+	for _attempt in range(8):
+		var hp_view: Variant = await Game.call_async("game:hp", [])
+		if not (hp_view is Array and hp_view.size() >= 2):
+			return "game:hp 没有返回"
+		if int(hp_view[0]) >= int(hp_view[1]):
+			return ""
+		await ctx.main.bag_ui.click_slot(type_id)
+		await ctx._pause(0.35)
+	return "点了 8 次仍未回满"
 
 ## Dev-only capability probe: N constrained generations on the current model,
 ## printing parse/validation counts so 0.6B and 1.7B can be compared.

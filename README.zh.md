@@ -84,7 +84,7 @@ ffmpeg -y -framerate 12 -i export/frames/f%06d.png -ss 0.5 \
 - WASD/方向键走路，E 与 NPC 对话
 - 数字键 1-4 选话题；天气、活计、村子的事按话题问
 - 走到掉落物（矿石、砍下的原木）两格内自动吸进背包；背包 30 格、每格同种最多 999，工具一件一槽
-- **I** 打开背包面板：三行十格，显示物品图标与数量，装备的工具描金边；拾取时面板即时刷新
+- **I** 打开背包面板：三行十格，显示物品图标与数量，装备的工具描金边；拾取时面板即时刷新；**点食物/药膏格即使用**（干粮回 3 点生命、药膏回 5，夹到上限，满血不浪费）
 - 工具要"装备"才生效：捡到斧头只是进背包，F 砍不动；在背包里点工具格装备
   （面板顶部"手"槽位框会显示图标，点它卸下）后 F 才挥得动。GM 也支持 `equip axe` / `unequip`
 - 河滩上有**史莱姆**：靠近会追人、贴身咬掉 1 点生命；F 优先打手边的史莱姆（比砍树优先），
@@ -113,9 +113,9 @@ ffmpeg -y -framerate 12 -i export/frames/f%06d.png -ss 0.5 \
   `story` 查看剧情事实、`story beat <id>` 手动触发 beat；
   `hp` / `hurt 10` / `heal` 查看或改变生命、`slime smith` 把史莱姆引到村民旁、`restart` 重开、
   `save` 快存 / `loadgame` 快读 / `reload` 热重载；
-  `load combat` / `load game-over` / `load flee` / `load audio` / `load volume` / `load quality` / `load prompt` / `load story` / `load story-chain` / `load ui-panels` 回放验收；输入 `help` 看全部指令。
+  `load combat` / `load game-over` / `load flee` / `load audio` / `load volume` / `load quality` / `load prompt` / `load story` / `load story-chain` / `load ui-panels` / `load consume` 回放验收；输入 `help` 看全部指令。
   终端里用 `THEFORD_ACCEPTANCE=<name> THEFORD_ACCEPTANCE_QUIT=1` 无头回放会自动快跑（演出等待压缩、打字机直显，通常几秒到二十秒）；在窗口里用 GM `load` 手动观看则保持正常节奏。
-  批量跑全部验收用 `./scripts/run_acceptance.sh`（默认 4 个进程并行，`JOBS=8` 可调；默认 `THEFORD_AI_QUALITY=off`）；21 个脚本约 65 秒，失败会打印对应日志。并行而非串行是因为每个脚本独立进程、冷启动和模型加载重复，而 note/wait 早已在 headless 模式下压缩为 1 帧
+  批量跑全部验收用 `./scripts/run_acceptance.sh`（默认 4 个进程并行，`JOBS=8` 可调；默认 `THEFORD_AI_QUALITY=off`）；22 个脚本约 70 秒，失败会打印对应日志。并行而非串行是因为每个脚本独立进程、冷启动和模型加载重复，而 note/wait 早已在 headless 模式下压缩为 1 帧
 - 也可以直接输入中文：`让老王去酒馆`、`把时间暂停`，本地模型会翻译成一条确定性指令
   （`npc smith inn-yard drinking`、`speed 0`）再执行，日志里会显示 `LLM → …`。
   生成受 grammar 约束，模型只能输出合法指令

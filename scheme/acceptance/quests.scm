@@ -72,7 +72,7 @@
     (list "press" "J")
     (list "assert-quest-panel" "closed")
 
-    (list "note" "回陈婆身边交草药：xp +20、奖励干粮入包，两条任务都完成" "2.6")
+    (list "note" "回陈婆身边交草药：xp +20、奖励干粮与药膏入包，两条任务都完成" "2.6")
     (list "walk" "apothecary-stand")
     (list "press" "E")
     (list "topic" "give")
@@ -80,6 +80,7 @@
     (list "assert-quest-progress" "apothecary-herbs" "1" "5" "5")
     (list "assert-xp" "50")
     (list "assert-bag" "item/food/meat" "2")
+    (list "assert-bag" "item/medicine/salve" "1")
     (list "press" "E")
 
     (list "note" "再开一次日志，确认两条任务都显示已完成" "2.4")

@@ -86,10 +86,27 @@
       (name = "草药")
       (tags = '("herb" "material:herb"))
       (sprite = "item:herb"))
+    ;; Consumables carry their on-use effect as data: `heal` is how much health
+    ;; game:consume restores. Adding a pie or a potion is one more type row —
+    ;; no new rule, panel or RPC. The effect never touches quest/fact state.
     (item/food/meat
       (name = "干粮")
       (tags = '("food"))
-      (sprite = "item:meat"))
+      (sprite = "item:meat")
+      (props = (table
+                 (heal = 3))))
+    ;; Medicine is the second consumable family: the bag panel routes clicks on
+    ;; both `item/food/` and `item/medicine/` cells to game:consume, and the
+    ;; strength still comes only from this row's `heal`.
+    (item/medicine
+      (name = "medicine")
+      (tags = '("medicine")))
+    (item/medicine/salve
+      (name = "药膏")
+      (tags = '("medicine" "salve"))
+      (sprite = "item:salve")
+      (props = (table
+                 (heal = 5))))
     (item/weapon
       (name = "weapon")
       (tags = '("weapon")))

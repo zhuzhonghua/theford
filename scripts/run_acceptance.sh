@@ -18,7 +18,7 @@ QUALITY="${THEFORD_AI_QUALITY:-medium}"
 LOGDIR="$(mktemp -d "${TMPDIR:-/tmp}/theford-acceptance.XXXXXX")"
 
 ALL_SCRIPTS=(
-  audio bag-pickup combat container-panel container-persist craft equipment
+  audio bag-pickup combat consume container-panel container-persist craft equipment
   axun-nails dialog-fit fell-tree flee forester-traces game-over inventory-panel oldford portal prompt quality quests
   read-sign reload-scene rumor save volume story story-chain ui-panels
 )
@@ -29,12 +29,12 @@ else
   SCRIPTS=("${ALL_SCRIPTS[@]}")
 fi
 
-# save.scm and story.scm both use the single user://save1.scm slot; running
-# them concurrently makes them overwrite each other's save file.
+# save.scm, story.scm and consume.scm all use the single user://save1.scm slot;
+# running them concurrently makes them overwrite each other's save file.
 PARALLEL=()
 SERIAL=()
 for name in "${SCRIPTS[@]}"; do
-  if [ "$name" = "save" ] || [ "$name" = "story" ]; then
+  if [ "$name" = "save" ] || [ "$name" = "story" ] || [ "$name" = "consume" ]; then
     SERIAL+=("$name")
   else
     PARALLEL+=("$name")

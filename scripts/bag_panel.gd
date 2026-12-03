@@ -14,6 +14,9 @@ extends CanvasLayer
 ## game:catalog-item; adding an item needs data only. Tool/weapon cells are clickable: a click
 ## equips that piece into the hand slot (inventory.scm), or takes the equipped one off — the same
 ## slot the F verb reads. The gold border and the "装备" label mirror Scheme's held-tool state.
+## Food and medicine cells are clickable too: a click calls game:consume (consumable.scm),
+## which applies the type's `heal` prop, clamps to maxHp and removes one from the stack. The
+## panel never decides what an item does — Scheme rejects anything without a positive `heal`.
 
 const COLUMNS := 10
 const SLOT_COUNT := 30  # keep in sync with inventory.scm bag-slots
@@ -22,6 +25,10 @@ const ItemIcons := preload("res://scripts/item_icons.gd")
 const PanelUtil := preload("res://scripts/panel_util.gd")
 
 var is_open := false
+
+## Main is only used to route a short feedback line through the shared message
+## stack; panels that need no logging can still call setup(font) on its own.
+var _main: Node = null
 
 var _font: Font
 var _root: Control
@@ -38,8 +45,9 @@ var _icon_cache: ItemIcons = null
 ## [[type, amount, name, sprite], ...] as currently painted, for acceptance.
 var _slot_rows: Array = []
 
-func setup(font: Font) -> void:
+func setup(font: Font, main_node: Node = null) -> void:
 	_font = font
+	_main = main_node
 	_icon_cache = ItemIcons.new()
 	layer = 25  # above HUD/dialog (10) and the mechanism HUD (20)
 	name = "BagPanelLayer"
@@ -101,10 +109,19 @@ func filled_slots() -> int:
 func _is_equippable(type_id: String) -> bool:
 	return type_id.begins_with("item/tool") or type_id.begins_with("item/weapon")
 
-## Click a tool cell to equip it, or the equipped one to take it off. Both the
-## GUI click handler and the acceptance replay go through here, so a scripted
-## equip exercises the same panel path a player's mouse does.
+## Food and medicine are the consumable families. This is just a click filter:
+## the real check (a positive `heal` prop) lives in Scheme's game:consume, so a
+## wrong guess here yields a readable refusal, never an unintended effect.
+func _is_consumable(type_id: String) -> bool:
+	return type_id.begins_with("item/food") or type_id.begins_with("item/medicine")
+
+## Click a tool cell to equip it, the equipped one to take it off, or a food /
+## medicine cell to use it. Both the GUI click handler and the acceptance replay
+## go through here, so a scripted click exercises the same path a mouse does.
 func click_slot(type_id: String) -> void:
+	if _is_consumable(type_id):
+		await _consume(type_id)
+		return
 	if not _is_equippable(type_id):
 		return
 	# Make sure the hand-slot value we toggle against is current, not a cached
@@ -118,6 +135,46 @@ func click_slot(type_id: String) -> void:
 	# The equip reply is a boolean, not a bag view: ask Scheme for the view on
 	# the same worker queue so the panel repaints from state, not a local guess.
 	await Game.call_async("game:bag", [])
+
+## Eat one item through the same RPC the acceptance replay uses. Both views
+## are awaited (not fire-and-forget) so the grid and the hearts HUD are already
+## current when this returns — a scripted assert must not race the reply.
+func _consume(type_id: String) -> void:
+	var reply: Variant = await Game.call_async("game:consume", [type_id])
+	var ok := false
+	var hp := -1
+	var gain := 0
+	var reason := ""
+	if reply is Array and reply.size() >= 4:
+		ok = bool(reply[0])
+		hp = int(reply[1])
+		gain = int(reply[2])
+		reason = str(reply[3])
+	var display := _display_name(type_id)
+	if ok:
+		# Flavour only: food is eaten, medicine is applied. The effect itself is
+		# still entirely Scheme's answer.
+		var verb := "敷了" if type_id.begins_with("item/medicine") else "吃了"
+		_log("%s%s，恢复 %d 点生命（现在 %d）" % [verb, display, gain, hp])
+		Audio.play("pickup")
+	else:
+		match reason:
+			"full": _log("生命已满，%s先留着" % display)
+			"empty": _log("背包里没有%s" % display)
+			"not-consumable": _log("%s不能使用" % display)
+			_: _log("现在用不了%s" % display)
+	await Game.call_async("game:bag", [])
+	await Game.call_async("game:hp", [])
+
+func _display_name(type_id: String) -> String:
+	for row in Game.snapshot.get("bag", []):
+		if row is Array and row.size() >= 3 and str(row[0]) == type_id:
+			return str(row[2])
+	return type_id
+
+func _log(text: String) -> void:
+	if _main != null and _main.runtime != null:
+		_main.runtime._log_line(text)
 
 func _on_slot_input(event: InputEvent, index: int) -> void:
 	if not (event is InputEventMouseButton):
@@ -197,6 +254,8 @@ func _refresh() -> void:
 		if _is_equippable(type_id):
 			_slots[i].tooltip_text = "%s x%d · %s" % [display, amount,
 					"点击卸下" if type_id == held else "点击装备到手上"]
+		elif _is_consumable(type_id):
+			_slots[i].tooltip_text = "%s x%d · 点击使用" % [display, amount]
 		else:
 			_slots[i].tooltip_text = "%s x%d" % [display, amount]
 		_slots[i].add_theme_stylebox_override("panel",
@@ -339,7 +398,7 @@ func _build() -> void:
 		_counts.append(count)
 
 	var hint := _make_label(16, Color(0.38, 0.27, 0.16))
-	hint.text = "点工具格装备 · 点手槽卸下（影响 F）   ·   I 关闭"
+	hint.text = "点工具格装备 · 点手槽卸下（影响 F） · 点食物/药膏格使用   ·   I 关闭"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(hint)
 

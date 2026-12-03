@@ -179,14 +179,15 @@
                   (100
                     (state = 'completed)
                     (greet = "陈婆：药熬上了，你这孩子，比我家那小子还贴心。")
-                    (quest-text = "任务：完成！陈婆留了你两份干粮。")
+                    (quest-text = "任务：完成！陈婆留了你两份干粮和一瓶药膏。")
                     (say-reject = "草药早收下了，快去忙你的吧。")
                     (topics = *default-topics*)
-                    (say = "好，好。这几份干粮你带着，路上垫垫肚子。")
+                    (say = "好，好。这几份干粮你带着，路上垫垫肚子；这瓶药膏敷伤口管用。")
                     (reward = (table
                                 (xp = 20)
                                 (items = (list
-                                           (table (type = "item/food/meat") (count = 2))))))
+                                           (table (type = "item/food/meat") (count = 2))
+                                           (table (type = "item/medicine/salve") (count = 1))))))
                     (complete = #t)))))
 
     ;; ---- Act 2: 谁剪的（张掌柜）----------------------------------------------

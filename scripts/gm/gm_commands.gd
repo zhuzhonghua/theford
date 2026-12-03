@@ -84,6 +84,7 @@ const ITEM_ALIASES := {
 	"gel": "item/material/gel",
 	"herb": "item/material/herb",
 	"meat": "item/food/meat",
+	"salve": "item/medicine/salve",
 	"sword": "item/weapon/iron-sword",
 	"axe": "item/tool/axe",
 }

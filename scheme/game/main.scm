@@ -16,6 +16,7 @@
 ;;   game:topics npc-id         (talk.scm)
 ;;   game:greet npc-id          (talk.scm)
 ;;   game:take item-type        (inventory.scm) put one thing into the bag
+;;   game:consume item-type     (consumable.scm) eat food: (ok? hp healed reason)
 ;;   game:talk npc-id topic     (talk.scm)
 ;;   game:tick                  (time.scm) advance one tick, returns game:status
 ;;   game:debug-set-time        (gm.scm) jump the clock, returns game:status
@@ -68,6 +69,7 @@
 ;;   util.scm   data DSL (table/table-ref) + string/list helpers, alists
 ;;   entities.scm runtime registry: id -> (type hp tags props); transforms keep props
 ;;   inventory.scm item stacks: counts, slot capacity, hand equipment slot
+;;   consumable.scm on-use effects from type props (food heals; bag + hp only)
 ;;   containers.scm container contents: slots, transfers, panel view
 ;;   craft.scm  station crafting: recipes derived from types, bag checks
 ;;   rules.scm  event dispatch: specificity, condition tree, effect ops, tick stages
@@ -103,6 +105,7 @@
 (require "game.rules")
 (require "game.mod")
 (require "game.combat")
+(require "game.consumable")
 (require "game.containers")
 (require "game.craft")
 (require "game.data.rules")
