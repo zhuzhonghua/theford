@@ -222,8 +222,13 @@ func _register_scene_entities() -> void:
 				if main._astar.is_in_boundsv(near) and not main._astar.is_point_solid(near):
 					node.position = main.nav._cell_center(near)
 					break
-		# Tags live on the data row; Godot only knows the species path.
-		rows.append([eid, ctype, [], []])
+		# Tags live on the data row; Godot only knows the species path plus the
+		# authored level/affix. Scheme derives the scaled stats from those.
+		var lv_v: Variant = node.get("creature_level")
+		var lv: int = int(lv_v) if (lv_v is int or lv_v is float) else 1
+		var af_v: Variant = node.get("affix")
+		var af: String = af_v if af_v is String else "none"
+		rows.append([eid, ctype, [], [["level", lv], ["affix", af]]])
 	if rows.size() == 0:
 		return
 	# Fire-and-forget: Scheme has its own registry, nothing to absorb.

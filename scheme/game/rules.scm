@@ -306,6 +306,13 @@
                (else "")))
         (else "")))
 
+;; A combat stat written on the instance (a levelled creature's hp/atk/xp/loot)
+;; wins over the species row. The type stays the default for everything the
+;; instance did not override, so an unlevelled creature behaves as before.
+(define (stat-or-type id key default)
+  (let ((v (entity-prop id key)))
+    (if v v (type-prop (entity-type id) key default))))
+
 (define (run-effects effects roles params)
   (for-each (lambda (eff) (run-effect eff roles params)) effects))
 
@@ -432,11 +439,10 @@
 (define (do-killed args roles)
   (let ((host (role-value roles 'host)))
     (when host
-      (let* ((type (entity-type host))
-             (drop (type-prop type 'drop-type #f))
-             (count (type-prop type 'drop-count 1))
-             (xp (type-prop type 'xp 0))
-             (line (type-prop type 'death-line #f)))
+      (let* ((drop (stat-or-type host 'drop-type #f))
+             (count (stat-or-type host 'drop-count 1))
+             (xp (stat-or-type host 'xp 0))
+             (line (stat-or-type host 'death-line #f)))
         (when drop
           (let loop ((i 0))
             (when (< i count)

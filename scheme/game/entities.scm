@@ -17,6 +17,7 @@
 
 (require "game.util")
 (require "game.data.types")
+(require "game.creature-level")
 
 ;; id -> (type hp tags props-alist)
 (define *entities* '())
@@ -47,9 +48,23 @@
 (define (pairs->alist pairs)
   (map (lambda (p) (cons (string->symbol (car p)) (cadr p))) pairs))
 
+;; A generated creature arrives with its authored `level` / `affix` props.
+;; Derive the scaled stats once here, so every consumer (hp at registration,
+;; atk on a bite, xp/loot at death) reads the same numbers from the instance.
+;; Non-creatures keep the plain type defaults; an unlevelled creature keeps the
+;; species row exactly as authored.
 (define (entity-register! id type tags props)
-  (let ((entry (list type (type-hp type) tags props)))
-    (set! *entities* (alist-put *entities* id entry))))
+  (let* ((extra (if (is-a type 'actor/creature)
+                    (let ((lv (alist-get props 'level))
+                          (af (alist-get props 'affix)))
+                      (creature-level:props type
+                                            (if (number? lv) lv 1)
+                                            (if (string? af) af "none")))
+                    '()))
+         (all (append extra props))
+         (hp (let ((v (alist-get all 'hp)))
+               (if (number? v) v (type-hp type)))))
+    (set! *entities* (alist-put *entities* id (list type hp tags all)))))
 
 (define (entity-destroy! id)
   (set! *entities* (alist-delete id *entities* eq?)))

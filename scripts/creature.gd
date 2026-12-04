@@ -24,6 +24,10 @@ extends Sprite2D
 @export var leash := 80.0        # 5 tiles from the spawn cell
 @export var bite_reach := 18.0   # adjacent
 @export var bite_cooldown := 1.4 # ~14 ticks at 10 ticks / minute
+## Authored on the generated node from the map's creature spec. Scheme derives
+## the scaled hp/atk/xp/loot; here they only affect the name and body speed.
+@export var creature_level := 1
+@export var affix := "none"
 
 ## Filled from the species row on the Scheme side. Body geometry is declared in
 ## data/types.scm and applied here, so adding a species never edits this script.
@@ -58,6 +62,14 @@ func _ready() -> void:
 		bite_reach = float(body[3])
 		bite_cooldown = float(body[4])
 		display_name = str(body[5])
+	# The derived row carries the affixed name and a speed multiplier. Stats
+	# like hp/xp stay in Scheme's entity registry; only the body-facing fields
+	# are applied here. "none" keeps the species' authored speed unchanged.
+	var stats: Variant = await Game.call_async("game:creature-stats",
+			[entity_type, creature_level, affix])
+	if stats is Array and stats.size() >= 6:
+		display_name = str(stats[4])
+		speed = speed * float(stats[5]) / 100.0
 	hframes = 4
 	vframes = 4
 	home = position

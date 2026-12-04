@@ -222,9 +222,16 @@
               (list x y s2)
               (loop (+ tries 1) s2))))))
 
-;; The map row lists species as (type-id count); each creature becomes a
-;; layout prop carrying its type and spritesheet path, so Godot builds the body
-;; without a second lookup. Result: (creature id x y type spritesheet-path).
+;; The map row lists species as (type-id count [level] [affix]); each creature
+;; becomes a layout prop carrying its type, spritesheet, level and affix, so
+;; Godot builds the right body and Scheme scales the numbers at registration.
+;; Omitted level/affix mean Lv.1 and "none", i.e. the authored species numbers.
+;; Result: (creature id x y type spritesheet-path level affix).
+(define (mg-affix-string a)
+  (cond ((symbol? a) (symbol->string a))
+        ((string? a) a)
+        (else "none")))
+
 (define (mg-creature-props m rows w h mid st reserved props)
   (let loop ((specs (table-ref m 'creatures '()))
              (s st)
@@ -233,15 +240,20 @@
              (acc '()))
     (if (null? specs)
         (reverse acc)
-        (let* ((type (car (car specs)))
-               (left (cadr (car specs)))
+        (let* ((spec (car specs))
+               (type (car spec))
+               (left (cadr spec))
+               (level (if (pair? (cddr spec)) (caddr spec) 1))
+               (affix (if (pair? (cddr spec))
+                          (if (pair? (cdddr spec)) (cadddr spec) 'none)
+                          'none))
                (key (string->symbol (type-field type 'sprite "creature:slime")))
                (sprite (catalog-creature key)))
           (if (or (not (number? left)) (<= left 0) (not sprite))
               (loop (cdr specs) s us n acc)
               (let ((c (mg-pick-creature-cell rows w h mid s us)))
                 (if c
-                    (loop (cons (list type (- left 1)) (cdr specs))
+                    (loop (cons (list type (- left 1) level affix) (cdr specs))
                           (caddr c)
                           (cons (cons (car c) (cadr c)) us)
                           (+ n 1)
@@ -249,7 +261,9 @@
                                       (string-append "creature-" (number->string (+ n 1)))
                                       (car c) (cadr c)
                                       (symbol->string type)
-                                      sprite)
+                                      sprite
+                                      level
+                                      (mg-affix-string affix))
                                 acc))
                     (loop (cdr specs) s us n acc))))))))
 

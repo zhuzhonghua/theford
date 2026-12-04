@@ -94,7 +94,8 @@
       (sign-text = "空地木牌：雾散时能看到河对岸的集市灯火。")
       ;; Hunting ground: species come from this map row; the layout puts them
       ;; five rows off the corridor. One flier + one tank is the first taste of
-      ;; real danger on the way to the old ford.
+      ;; real danger on the way to the old ford. No level/affix here means Lv.1
+      ;; with plain species numbers — the gentle first hunting ground.
       (creatures = '((actor/creature/bat 1) (actor/creature/mushroom 1)))
       (anchors = '("entry" "center" "sign" "ore-1" "ore-2" "ancient-tree"
                    "gate-to-grove" "gate-to-oldford"))
@@ -124,8 +125,11 @@
                           (at = "glade:gate-to-oldford") (label = "林间空地"))))
       (npcs = '("ferryman"))
       ;; The endgame ground: two tanks and a flier, spawned far off the path so
-      ;; a passer-by is not jumped on the way to the sign.
-      (creatures = '((actor/creature/mushroom 2) (actor/creature/bat 1))))))
+      ;; a passer-by is not jumped on the way to the sign. A spec is
+      ;; (type count level affix): tougher, richer foes here than in the glade
+      ;; so the player's levels and sword have something to push against.
+      (creatures = '((actor/creature/mushroom 2 3 tough)
+                     (actor/creature/bat 1 2 swift))))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.

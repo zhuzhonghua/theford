@@ -143,14 +143,19 @@ func build(map_id: String, layout: Variant) -> Node2D:
 		elif kind == "ancient-tree":
 			_build_ancient_tree(world, str(p[1]), pos, theme)
 		elif kind == "creature":
-			# (creature id x y type spritesheet): the type comes from the map
-			# row's species list, the sheet from the type's catalog sprite.
+			# (creature id x y type spritesheet level affix): type/sheet come
+			# from the map row, and level/affix are handed to Scheme when the
+			# node is registered so the species numbers scale at birth.
 			var creature: Sprite2D = (load(CREATURE_SCENE) as PackedScene).instantiate() as Sprite2D
 			creature.name = str(p[1])
 			creature.set("entity_type", str(p[4]) if p.size() >= 5 else "actor/creature/slime")
 			var sheet_c := str(p[5]) if p.size() >= 6 else ""
 			if not sheet_c.is_empty():
 				creature.texture = load("res://" + sheet_c)
+			var lv_v: Variant = p[6] if p.size() >= 7 else 1
+			creature.set("creature_level", int(lv_v) if (lv_v is int or lv_v is float) else 1)
+			var af_v: Variant = p[7] if p.size() >= 8 else "none"
+			creature.set("affix", af_v if af_v is String else "none")
 			creature.position = pos
 			world.add_child(creature)
 		elif kind == "npc":

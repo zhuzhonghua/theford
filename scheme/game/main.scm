@@ -44,6 +44,7 @@
 ;;   game:hp                    (combat.scm) player (hp max-hp down?) for hearts
 ;;   game:creature-bite c t     (combat.scm) a creature bites a target via the rules
 ;;   game:creature-body type    (types.scm) (speed sight leash reach cooldown name) for a species
+;;   game:creature-stats type level affix (creature_level.scm) derived (hp atk xp drop name speed%)
 ;;   game:debug-hurt n          (combat.scm) deterministic damage (GM/acceptance)
 ;;   game:story-place place     (story.scm) nearest named anchor, gates story beats
 ;;   game:story-status          (story.scm) facts + place + last beat for the HUD
@@ -66,6 +67,7 @@
 ;;   data/rumor.scm    which line may be retold by which villager, and how
 ;;   data/quests.scm  quest definitions: objectives + stages + rewards (two chains)
 ;;   data/progress.scm  growth curve: xp threshold -> level / max hp / swing power
+;;   data/creature-levels.scm  wild creature level curve + affix multipliers
 ;;   data/people.scm  roster: names, personas, canned lines, schedules (see npcs.scm)
 ;;   data/rules.scm   rule table: host selector + condition tree + effect list
 ;;   data/story.scm   story beats, facts and invariants (three-act narrative)
@@ -93,6 +95,7 @@
 (require "game.data.world")
 (require "game.data.types")
 (require "game.data.maps")
+(require "game.data.creature-levels")
 (require "game.data.mod")
 (require "game.mapgen")
 (require "game.data.catalog")
@@ -103,6 +106,7 @@
 (require "game.llm")
 (require "game.npcs")
 (require "game.progress")
+(require "game.creature-level")
 (require "game.quest")
 (require "game.story")
 (require "game.talk")
@@ -157,6 +161,7 @@
   '("game.data.world"
     "game.data.types"
     "game.data.progress"
+    "game.data.creature-levels"
     "game.data.maps"
     "game.data.catalog"
     "game.data.dialogue"

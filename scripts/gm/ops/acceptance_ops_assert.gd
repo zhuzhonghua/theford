@@ -53,6 +53,8 @@ const OPS := {
 	"assert-creature-count": "op_assert_creature_count",
 	"assert-creature-body": "op_assert_creature_body",
 	"assert-creature-body-data": "op_assert_creature_body_data",
+	"assert-creature-stats-data": "op_assert_creature_stats_data",
+	"assert-creature-tier": "op_assert_creature_tier",
 	"assert-verb-hint": "op_assert_verb_hint",
 	"assert-npc-from-creature": "op_assert_npc_from_creature",
 	"assert-group-count": "op_assert_group_count",
@@ -1383,6 +1385,51 @@ func op_assert_creature_body(step: Array, ctx: Object) -> String:
 		ctx._current.text = "断言：%s 身体参数 = %s" % [want_type.get_file(), str(got)]
 		if got != want:
 			return "身体参数期望 %s，实际 %s" % [str(want), str(got)]
+		return ""
+	return "场上没有 %s 生物" % want_type
+
+## Level/affix scaling is pure data: ask Scheme for the derived row and compare
+## it without running a model or changing state. Mirrors the body-data op so a
+## "numbers declared but not applied" bug is caught by the real combat below.
+func op_assert_creature_stats_data(step: Array, ctx: Object) -> String:
+	# (assert-creature-stats-data <type-id> <level> <affix>
+	#                             <hp> <atk> <xp> <drop> <display-name> [speed%])
+	if step.size() < 9:
+		return "assert-creature-stats-data 需要 类型/等级/词缀 与 5 项派生值"
+	var type_id := str(step[1])
+	var lv := int(step[2])
+	var af := str(step[3])
+	var want := [int(step[4]), int(step[5]), int(step[6]), int(step[7]), str(step[8])]
+	var want_speed := int(step[9]) if step.size() >= 10 else 100
+	var stats: Variant = await Game.call_async("game:creature-stats", [type_id, lv, af])
+	ctx._current.text = "断言：%s Lv.%d %s 派生数值" % [type_id.get_file(), lv, af]
+	if not (stats is Array) or stats.size() < 6:
+		return "类型 %s 没有等级派生行" % type_id
+	var got := [int(stats[0]), int(stats[1]), int(stats[2]), int(stats[3]), str(stats[4])]
+	if got != want:
+		return "派生数值期望 %s，实际 %s" % [str(want), str(got)]
+	if int(stats[5]) != want_speed:
+		return "速度倍率期望 %d%%，实际 %d%%" % [want_speed, int(stats[5])]
+	return ""
+
+func op_assert_creature_tier(step: Array, ctx: Object) -> String:
+	# (assert-creature-tier <type-id> <level> <affix>) — the node carries the
+	# authored spec that world_system forwards into Scheme's registration.
+	if step.size() < 4:
+		return "assert-creature-tier 需要 类型/等级/词缀"
+	var want_type := str(step[1])
+	var want_lv := int(step[2])
+	var want_af := str(step[3])
+	for c in ctx.get_tree().get_nodes_in_group("creature"):
+		if not is_instance_valid(c) or str(c.get("entity_type")) != want_type:
+			continue
+		var lv_v: Variant = c.get("creature_level")
+		var af_v: Variant = c.get("affix")
+		var got_lv := int(lv_v) if (lv_v is int or lv_v is float) else 1
+		var got_af := str(af_v) if af_v is String else "none"
+		ctx._current.text = "断言：%s 等级/词缀 = %d/%s" % [want_type.get_file(), got_lv, got_af]
+		if got_lv != want_lv or got_af != want_af:
+			return "等级/词缀期望 %d/%s，实际 %d/%s" % [want_lv, want_af, got_lv, got_af]
 		return ""
 	return "场上没有 %s 生物" % want_type
 
