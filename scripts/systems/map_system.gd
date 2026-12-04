@@ -36,15 +36,27 @@ func transitioning() -> bool:
 func enter_portal(portal_id: String) -> void:
 	Modals.close_all()
 	_traveling = true
-	await _cover()
+	# Ask Scheme first: a locked door is not a trip, so it must not flash the
+	# travel cover. Only a real crossing pays for the fade and map swap.
 	var result: Variant = await Game.call_async("game:enter-portal", [portal_id])
 	if not (result is Array and result.size() >= 2):
 		push_warning("[portal] bad reply for " + portal_id)
 		main._portal_traveling = false
+		# The player stays on the portal cell. runtime.tick() keeps this armed
+		# until they step off, otherwise a released key would re-enter forever.
 		main._portal_wait_release = true
-		await _reveal()
 		_traveling = false
 		return
+	if str(result[0]) == "locked":
+		# Scheme decided the story has not opened this crossing yet. Show its
+		# reason in the message stack and stay put — no cover, no fade, no
+		# repeated attempt while the player is still standing on the door.
+		main.runtime._log_line(str(result[1]))
+		main._portal_traveling = false
+		main._portal_wait_release = true
+		_traveling = false
+		return
+	await _cover()
 	var target_map := str(result[0])
 	var target_at := str(result[1])
 	await switch_map(target_map, target_at)

@@ -88,6 +88,16 @@
         (or (not (hash-table-exists? c 'lte))
             (and (number? v) (<= v (hash-table-ref c 'lte)))))))
 
+;; A map door may declare (when-fact (key expected)); crossing it uses the same
+;; comparator a beat or a rule condition uses. maps.scm owns the doors but must
+;; not require story.scm, so the predicate is installed on its hook here.
+(define (portal-gate-open? spec)
+  (if (and (pair? spec) (pair? (cdr spec)))
+      (story:cmp (story:fact-for-compare (car spec)) (cadr spec))
+      #t))
+
+(set! *portal-gate* portal-gate-open?)
+
 ;; ---- condition vocabulary ----------------------------------------------------
 
 (define (story:carrying? prefix)

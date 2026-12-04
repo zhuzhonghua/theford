@@ -119,21 +119,56 @@
       (height = 18)
       (sign-text = "旧渡口木牌：上游的旧码头，渡船早就停了。往南回林间空地，往北是废弃的栈桥。")
       (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
-                   "gate-to-glade" "ore-1" "ore-2" "ancient-tree"))
+                   "gate-to-glade" "gate-to-farshore" "ore-1" "ore-2" "ancient-tree"))
       (portals = (list
                    (table (id = 'to-glade) (to = 'glade) (side = "west")
-                          (at = "glade:gate-to-oldford") (label = "林间空地"))))
+                          (at = "glade:gate-to-oldford") (label = "林间空地"))
+                   ;; A story-gated door: it only opens once the third act's
+                   ;; ferry-open fact is written. Before that the player gets a
+                   ;; hint instead of a silent no-op at the crossing.
+                   (table (id = 'to-farshore) (to = 'farshore) (side = "east")
+                          (at = "farshore:gate-to-oldford") (label = "河对岸")
+                          (when-fact = '(ford.ferry-open 1))
+                          (locked-text = "渡船还没重开，河对岸去不了。"))))
       (npcs = '("ferryman"))
       ;; The endgame ground: two tanks and a flier, spawned far off the path so
       ;; a passer-by is not jumped on the way to the sign. A spec is
       ;; (type count level affix): tougher, richer foes here than in the glade
       ;; so the player's levels and sword have something to push against.
       (creatures = '((actor/creature/mushroom 2 3 tough)
-                     (actor/creature/bat 1 2 swift))))))
+                     (actor/creature/bat 1 2 swift))))
+    ;; Fourth generated map: the far shore the entire three-act story is about.
+    ;; The oldford crossing opens after the ferry is repaired; everything else
+    ;; here is one data row like the other generated maps — theme/seed/size, a
+    ;; sign, a resident and a higher-level hunting ground. No scene or engine
+    ;; edit is needed to add it.
+    (farshore
+      (name = "河对岸集市")
+      (zone = "peaceful")
+      (music = "village")
+      (scene = "procedural")
+      (theme = "market")
+      (seed = 6112)
+      (width = 30)
+      (height = 20)
+      (sign-text = "对岸木牌：渡船一通，集市的货和药铺的供货都能过河了。往西回旧渡口。")
+      (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
+                   "ancient-tree" "gate-to-oldford" "ore-1" "ore-2"))
+      (portals = (list
+                   (table (id = 'to-oldford) (to = 'oldford) (side = "west")
+                          (at = "oldford:gate-to-farshore") (label = "旧渡口"))))
+      (npcs = '("merchant"))
+      (creatures = '((actor/creature/mushroom 2 4 tough)
+                     (actor/creature/bat 1 3 swift))))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.
 (define *current-map* 'village)
+
+;; Story-gated doors need facts, but maps.scm must not require story.scm (story
+;; already requires maps). The story engine installs a predicate here; a bare
+;; data read without the hook treats every door as open.
+(define *portal-gate* #f)
 
 ;; (map-get id) — the table for a registered map, or #f. `id` is a symbol.
 (define (map-get id)
@@ -199,11 +234,17 @@
 (define (game:enter-portal portal-id)
   (let ((p (map-portal *current-map* (string->symbol portal-id))))
     (if p
-        (let ((to (table-ref p 'to))
-              (at (table-ref p 'at ""))
-              (label (table-ref p 'label "")))
-          (set! *current-map* to)
-          (list (symbol->string to) at label))
+        (let* ((gate (table-ref p 'when-fact #f))
+               (open? (if (and gate *portal-gate*) (*portal-gate* gate) #t)))
+          (if (not open?)
+              ;; Godot turns a "locked" reply into a player-visible hint and
+              ;; leaves the player on the current map. No state is changed.
+              (list "locked" (table-ref p 'locked-text "这条路还不通。"))
+              (let ((to (table-ref p 'to))
+                    (at (table-ref p 'at ""))
+                    (label (table-ref p 'label "")))
+                (set! *current-map* to)
+                (list (symbol->string to) at label))))
         (begin
           (display "[portal] unknown portal on ")
           (display *current-map*)

@@ -50,7 +50,7 @@
 (define (topics-quest label) (append *default-topics* (list (cons 'quest label))))
 (define (topics-give label) (append *default-topics* (list (cons 'give label))))
 
-(define *quest-order* '(smith-ore apothecary-herbs clues ferry forester-traces axun-nails))
+(define *quest-order* '(smith-ore apothecary-herbs clues ferry forester-traces axun-nails market-supply))
 
 (define *quests*
   (table
@@ -397,6 +397,83 @@
                                 (items = (table
                                            (type = "item/food/meat")
                                            (count = 1)))))
+                    (complete = #t)))))
+
+    ;; ---- 方向 3 对岸批：新地图上的支线（货郎）----------------------------------
+    ;; 剧情三幕把信送到对岸，但此前对岸只是一句旁白。渡船重开后能真的过河，
+    ;; 河对岸集市有了住民和第一条订单：问话 → 采三株草药 → xp 45 + 干粮/药膏。
+    ;; 草药回到渡口村陈婆的药圃采，正好接上"渡船断了对岸药铺供货"的剧情。
+    (market-supply
+      (title = "对岸的药草订单")
+      (giver = 'merchant)
+      (start = 10)
+      (pack-item = "草药")
+      (accept-text = "这趟货我接了，草药我给你采。")
+      (give-text = "草药带来了，你点点数。")
+      (objective-order = '(ask herb))
+      (hints = (table
+                 (accepted = "货郎的订单有了着落，简短回应，语气爽快。")
+                 (rejected = "货郎必须拒绝，例如：这事你还没答应呢。")
+                 (ignored = "只是闲聊，货郎正常回应即可。")))
+      (reasons = (table
+                   (accept-ok = "玩家答应帮货郎找草药")
+                   (accept-dup = "这事已经答应过了")
+                   (accept-done = "草药早就交齐了")
+                   (talk-progress = "问清了货郎要什么")
+                   (give-empty = "玩家背上没有草药")
+                   (give-not-accepted = "还没答应货郎，不能交草药")
+                   (give-done = "草药的事已经办完了")
+                   (give-partial = "收下 {n} 株草药（{delivered} / {need}）")
+                   (idle = "闲聊，不动状态")))
+      (objectives = (table
+                      (ask
+                        (text = "问问货郎要什么")
+                        (kind = 'talk)
+                        (need = 1))
+                      (herb
+                        (text = "草药")
+                        (kind = 'count)
+                        (type = "item/material/herb")
+                        (need = 3))))
+      (stages = (table
+                  (10
+                    (state = 'not-offered)
+                    (greet = "货郎：新来的？渡船一通，头一批货就摆出来了。")
+                    (quest-text = "任务：未接（找对岸货郎聊聊）")
+                    (say-reject = "货还没点清，这事你先别应。")
+                    (on-accept = 20)
+                    (topics = (topics-offer)))
+                  (20
+                    (state = 'accepted)
+                    (greet = "货郎：对岸药铺缺三株草药，你能弄到吗？")
+                    (quest-text = "任务：问问货郎要什么")
+                    (objective = 'ask)
+                    (say-reject = "先听我把话说完呀。")
+                    (topics-empty = (topics-quest "问问药草的事"))
+                    (say = "渡口那边陈婆晒的草药最好。三株就够，我想先把药铺的货架填满。")
+                    (on-talk-complete = 30))
+                  (30
+                    (state = 'accepted)
+                    (greet = "货郎：三株草药，记着，别少了我。")
+                    (quest-text = "任务：给货郎找草药（已交 {delivered} / {need}，背上还有 {carried} 株）")
+                    (objective = 'herb)
+                    (say-reject = "草药还没找齐呢。")
+                    (topics-carry = (topics-give "交草药（背上 {carried} 株）"))
+                    (topics-empty = (topics-quest "聊聊订单"))
+                    (say = "就是陈婆菜地边那种绿叶子，三株够我开张了。")
+                    (on-give-complete = 100))
+                  (100
+                    (state = 'completed)
+                    (greet = "货郎：货齐了！这趟多亏你。")
+                    (quest-text = "任务：完成！对岸集市有了第一批草药。")
+                    (say-reject = "订单早交齐了，快去忙你的吧。")
+                    (topics = *default-topics*)
+                    (say = "好嘞，草药收下了。这几份干粮你带着，药膏也拿一瓶——河对岸路不近。")
+                    (reward = (table
+                                (xp = 45)
+                                (items = (list
+                                           (table (type = "item/food/meat") (count = 2))
+                                           (table (type = "item/medicine/salve") (count = 1))))))
                     (complete = #t)))))
 
     ;; ---- 方向 3 内容批 5：生成图上的支线（守林人）--------------------------------

@@ -38,7 +38,10 @@
                       (faceset = "assets/lsw/Faces/Actor/Character/Villager4/Faceset.png"))
                     (ferryman
                       (spritesheet = "assets/na/Actor/Character/Villager5/SpriteSheet.png")
-                      (faceset = "assets/lsw/Faces/Actor/Character/Villager5/Faceset.png"))))
+                      (faceset = "assets/lsw/Faces/Actor/Character/Villager5/Faceset.png"))
+                    (merchant
+                      (spritesheet = "assets/na/Actor/Character/NinjaGreen/SpriteSheet.png")
+                      (faceset = "assets/lsw/Faces/Actor/Character/NinjaGreen/Faceset.png"))))
     ;; creatures: sprite key -> spritesheet path. The key is the `sprite` field
     ;; on a data/types.scm creature row, so generated maps can build the right
     ;; body from the type data instead of a hardcoded scene list. Every sheet is

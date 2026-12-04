@@ -455,17 +455,22 @@ func tick(delta: float) -> void:
 		main.hud_bar.visible = not main.dialog_ui.is_open
 	update_verb_hint()
 	if main.player != null and not main._portal_traveling and not main.player.scripted:
+		var player_cell := Vector2i(floori(main.player.position.x / TILE), floori(main.player.position.y / TILE))
+		var portal_id := ""
+		for pid in main._portals.keys():
+			var portal_cell := Vector2i(floori(main._portals[pid].x / TILE), floori(main._portals[pid].y / TILE))
+			if player_cell == portal_cell:
+				portal_id = str(pid)
+				break
 		if main._portal_wait_release:
-			if not movement_held():
+			# A refused or just-used door leaves the player on its cell. Clearing
+			# on key-up alone would immediately re-enter it and flash the cover
+			# forever; wait until they actually walk off the tile.
+			if portal_id == "" and not movement_held():
 				main._portal_wait_release = false
-		else:
-			var player_cell := Vector2i(floori(main.player.position.x / TILE), floori(main.player.position.y / TILE))
-			for pid in main._portals.keys():
-				var portal_cell := Vector2i(floori(main._portals[pid].x / TILE), floori(main._portals[pid].y / TILE))
-				if player_cell == portal_cell:
-					main._portal_traveling = true
-					main.map_sys.enter_portal(pid)
-					break
+		elif portal_id != "":
+			main._portal_traveling = true
+			main.map_sys.enter_portal(portal_id)
 	# Magnet pickup: a dropped thing within reach flies into the bag while a
 	# slot takes it. Two tiles, the reach the reference's magnet has.
 	if main.player != null:

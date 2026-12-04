@@ -184,7 +184,10 @@
   ;; current map stop resolving after a hot reload.
   (let ((saved-map *current-map*))
     (reload-modules! *data-modules*)
-    (set! *current-map* saved-map))
+    (set! *current-map* saved-map)
+    ;; Re-requiring maps.scm resets its story-hook; the story engine itself is
+    ;; not reloaded, so re-install the same predicate for gated doors.
+    (set! *portal-gate* portal-gate-open?))
   (rebuild-rules!)
   (reset-effects!)
   (report-schedule-problems)

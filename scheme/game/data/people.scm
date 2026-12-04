@@ -21,7 +21,7 @@
 
 (require "game.util")
 
-(define *npcs* '(smith apothecary innkeeper axun forester ferryman))
+(define *npcs* '(smith apothecary innkeeper axun forester ferryman merchant))
 
 (define *people*
   (table
@@ -74,4 +74,11 @@
       (persona = "你正在扮演渡口村外雾林小径的守林人。话不多，说话慢，常望着林子发呆。你知道这条小径通向旧渡口，也知道缆绳被剪那晚雾特别大。被问起渡船只说：水急，雾深，夜里别靠近河滩。")
       (schedule = (list
                     (table (from = 6) (to = 20) (at = "grove:watcher") (activity = 'loitering))
-                    (table (from = 20) (to = 6) (at = "grove:entry") (activity = 'sleep)))))))
+                    (table (from = 20) (to = 6) (at = "grove:entry") (activity = 'sleep)))))
+
+    (merchant
+      (display = "货郎")
+      (persona = "你正在扮演河对岸集市的货郎。渡船刚重开，村里的货总算能过河了，你说话爽快、爱夸自己的货，也关心对岸药铺的草药供货。你把来往的乡民都当熟人，但提起三天前渡船断缆，只会说那边的消息传得慢。")
+      (schedule = (list
+                    (table (from = 6) (to = 20) (at = "farshore:watcher") (activity = 'trading))
+                    (table (from = 20) (to = 6) (at = "farshore:entry") (activity = 'sleep)))))))

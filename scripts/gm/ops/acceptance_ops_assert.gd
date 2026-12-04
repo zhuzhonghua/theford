@@ -59,6 +59,7 @@ const OPS := {
 	"assert-npc-from-creature": "op_assert_npc_from_creature",
 	"assert-group-count": "op_assert_group_count",
 	"assert-log": "op_assert_log",
+	"assert-log-count": "op_assert_log_count",
 	"assert-story-fact": "op_assert_story_fact",
 	"assert-hud-message": "op_assert_hud_message",
 	"assert-levelup": "op_assert_levelup",
@@ -970,6 +971,23 @@ func op_assert_log(step: Array, ctx: Object) -> String:
 			break
 	if not found:
 		return "消息未出现：" + needle
+	return ""
+
+## (assert-log-count <needle> <count>) — count matching message-stack lines.
+## Catches a refused portal re-entering itself every frame while the player is
+## still standing on its cell.
+func op_assert_log_count(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-log-count 需要文本和次数"
+	var needle := str(step[1])
+	var want := int(step[2])
+	ctx._current.text = "断言：消息 %s 出现 %d 次" % [needle, want]
+	var count := 0
+	for line_text in ctx.main._log_history:
+		if needle in str(line_text):
+			count += 1
+	if count != want:
+		return "消息次数不符：%s 实际 %d 次，期望 %d 次" % [needle, count, want]
 	return ""
 
 func op_assert_story_fact(step: Array, ctx: Object) -> String:

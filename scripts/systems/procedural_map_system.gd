@@ -41,6 +41,12 @@ const THEMES := {
 		"floor_source": 0, "floor_atlas": Vector2i(12, 15),
 		"tree_region": Rect2(0, 80, 64, 48), "tree_tint": Color(0.72, 0.83, 0.94, 1),
 	},
+	# Far-shore market: plank flooring like the old pier, but green trees in
+	# warm light so it reads as a lived-in bazaar, not an abandoned dock.
+	"market": {
+		"floor_source": 0, "floor_atlas": Vector2i(12, 15),
+		"tree_region": Rect2(0, 32, 64, 48), "tree_tint": Color(1, 0.92, 0.78, 1),
+	},
 }
 
 var main: Node

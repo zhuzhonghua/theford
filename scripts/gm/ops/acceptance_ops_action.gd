@@ -9,6 +9,7 @@ const WALK_PAUSE := 0.4
 const OPS := {
 	"pace": "op_pace",
 	"note": "op_note",
+	"clear-log": "op_clear_log",
 	"gm": "op_gm",
 	"move": "op_move",
 	"wait": "op_wait",
@@ -50,6 +51,13 @@ func op_note(step: Array, ctx: Object) -> String:
 		hold = maxf(hold, float(step[2]))
 	ctx._current.text = text
 	await ctx._pause(hold)
+	return ""
+
+## Clear the message-stack history so log-count assertions are independent of
+## earlier `load <script>` replays in the same window.
+func op_clear_log(_step: Array, ctx: Object) -> String:
+	ctx.main._log_history.clear()
+	ctx._current.text = "清空消息历史"
 	return ""
 
 func op_gm(step: Array, ctx: Object) -> String:

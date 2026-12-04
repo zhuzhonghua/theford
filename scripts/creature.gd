@@ -42,6 +42,15 @@ var _pause := 0.0
 var _bite_ready_at := 0.0
 var _biting := false
 var _anim_t := 0.0
+## A wall between the creature and the player must not turn a chase into an
+## in-place flap. Reuse the villagers' A* grid when the straight axis-step is
+## blocked, and keep a short return lock at the leash edge so chase/return
+## cannot flip-flop every frame.
+var _path := PackedVector2Array()
+var _path_step := 0
+var _path_for := Vector2.ZERO
+var _path_at_msec := 0
+var _return_lock_until_msec := 0
 
 func _ready() -> void:
 	add_to_group("creature")
@@ -89,14 +98,29 @@ func _process(delta: float) -> void:
 	var dist_player: float = to_player.length()
 	var from_home: float = position.distance_to(home)
 
+	var now_msec := Time.get_ticks_msec()
+	if _return_lock_until_msec > 0 and now_msec >= _return_lock_until_msec:
+		_return_lock_until_msec = 0
+
 	if from_home > leash:
+		# Hysteresis: once the leash snaps, finish going home instead of
+		# re-entering chase the instant one step brings us back inside it.
+		if _state != "return":
+			_return_lock_until_msec = now_msec + 2000
 		_state = "return"
 		_target = home
-	elif dist_player <= sight and from_home <= leash:
+	elif _state == "return":
+		if from_home <= 4.0 or _return_lock_until_msec == 0:
+			_state = "wander"
+		else:
+			_target = home
+	elif dist_player <= sight:
 		_state = "chase"
 		_target = player.position
 	else:
 		_state = "wander"
+	if _state != "return":
+		_return_lock_until_msec = 0
 
 	if _state == "chase" and dist_player <= bite_reach:
 		_try_bite()
@@ -115,8 +139,37 @@ func _process(delta: float) -> void:
 			_animate(delta, false)
 			return
 	var step := speed * delta if _state == "chase" else speed * 0.6 * delta
+	if _state == "wander":
+		# Short hops inside the spawn clearing need no path query.
+		_path.clear()
+		if not _move_towards(_target, step):
+			_pause = 0.3
+			_target = _wander_point()
+		_animate(delta, true)
+		return
+
+	# Chase/return may run into the wall ring around a door. Axis-stepping
+	# straight at the player would slide against it forever and flap in place,
+	# so follow the same A* grid the villagers use; refresh it as the player
+	# moves or when a waypoint turns out to be blocked.
+	var need_path := _path.is_empty() \
+			or _path_for.distance_squared_to(_target) > 144.0 \
+			or now_msec - _path_at_msec > 400
+	if need_path and main.nav != null:
+		_path = main.nav._path_between(_target, position)
+		_path_step = 0
+		_path_for = _target
+		_path_at_msec = now_msec
+	if not _path.is_empty():
+		while _path_step < _path.size() - 1 \
+				and position.distance_to(_path[_path_step]) <= 2.0:
+			_path_step += 1
+		if not _move_towards(_path[_path_step], step):
+			_pause = 0.2
+			_path.clear()
+		_animate(delta, true)
+		return
 	if not _move_towards(_target, step):
-		# Blocked by a tree/wall: give up this waypoint and pick another.
 		_pause = 0.3
 		_target = _wander_point()
 	_animate(delta, true)
