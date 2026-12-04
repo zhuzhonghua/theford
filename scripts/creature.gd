@@ -25,6 +25,10 @@ extends Sprite2D
 @export var bite_reach := 18.0   # adjacent
 @export var bite_cooldown := 1.4 # ~14 ticks at 10 ticks / minute
 
+## Filled from the species row on the Scheme side. Body geometry is declared in
+## data/types.scm and applied here, so adding a species never edits this script.
+var display_name := ""
+
 var main: Node2D
 var home := Vector2.ZERO
 
@@ -43,6 +47,17 @@ func _ready() -> void:
 	var species := entity_type.get_file()
 	if species != "":
 		add_to_group(species)
+	# Body geometry comes from the type row, not from these exported defaults.
+	# The reply is awaited without blocking: the first frames may run on the
+	# defaults, which are the slime's, and then the species values take over.
+	var body: Variant = await Game.call_async("game:creature-body", [entity_type])
+	if body is Array and body.size() >= 6:
+		speed = float(body[0])
+		sight = float(body[1])
+		leash = float(body[2])
+		bite_reach = float(body[3])
+		bite_cooldown = float(body[4])
+		display_name = str(body[5])
 	hframes = 4
 	vframes = 4
 	home = position

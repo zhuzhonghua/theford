@@ -39,7 +39,12 @@ func update_verb_hint() -> void:
 			var tool_in_hand := str(Game.snapshot.get("held", "")) != ""
 			var creature := _nearest_creature(main.player.position, 40.0)
 			if creature != null:
-				hint = "F 攻击史莱姆" if tool_in_hand else "F 需要装备武器（I 装备）"
+				# Species name comes from the same type row as the body numbers;
+				# no hardcoded "史莱姆" for every wild thing in the world.
+				var species := str(creature.get("display_name"))
+				if species == "":
+					species = "生物"
+				hint = "F 攻击" + species if tool_in_hand else "F 需要装备武器（I 装备）"
 			else:
 				var tree: Array = _nearest_of_types(main.player.position, 48.0, ["fixture/tree"])
 				if tree[0] != null:

@@ -43,6 +43,7 @@
 ;;   game:drain-effects         (rules.scm) effects queued by tick hooks
 ;;   game:hp                    (combat.scm) player (hp max-hp down?) for hearts
 ;;   game:creature-bite c t     (combat.scm) a creature bites a target via the rules
+;;   game:creature-body type    (types.scm) (speed sight leash reach cooldown name) for a species
 ;;   game:debug-hurt n          (combat.scm) deterministic damage (GM/acceptance)
 ;;   game:story-place place     (story.scm) nearest named anchor, gates story beats
 ;;   game:story-status          (story.scm) facts + place + last beat for the HUD

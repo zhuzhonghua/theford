@@ -51,6 +51,9 @@ const OPS := {
 	"assert-hp-at-most": "op_assert_hp_at_most",
 	"assert-game-over": "op_assert_game_over",
 	"assert-creature-count": "op_assert_creature_count",
+	"assert-creature-body": "op_assert_creature_body",
+	"assert-creature-body-data": "op_assert_creature_body_data",
+	"assert-verb-hint": "op_assert_verb_hint",
 	"assert-npc-from-creature": "op_assert_npc_from_creature",
 	"assert-group-count": "op_assert_group_count",
 	"assert-log": "op_assert_log",
@@ -1342,5 +1345,54 @@ func op_assert_clock(step: Array, ctx: Object) -> String:
 		return "期望 %d 点，实际 %d 点" % [wh, hh]
 	if wm >= 0 and hm != wm:
 		return "期望 %d 分，实际 %d 分" % [wm, hm]
+	return ""
+
+## Body geometry is declared on the species row (data/types.scm) and applied to
+## the Godot sprite. Assert both halves: the bridge row proves the data contract,
+## the node's exported values prove the body actually picked it up.
+func op_assert_creature_body_data(step: Array, ctx: Object) -> String:
+	# (assert-creature-body-data <type-id> <display-name>)
+	if step.size() < 3:
+		return "assert-creature-body-data 需要 类型 与 显示名"
+	var type_id := str(step[1])
+	var want_name := str(step[2])
+	var body: Variant = await Game.call_async("game:creature-body", [type_id])
+	ctx._current.text = "断言：%s 身体数据 → %s" % [type_id.get_file(), want_name]
+	if not (body is Array) or body.size() < 6:
+		return "类型 %s 没有身体数据行" % type_id
+	if str(body[5]) != want_name:
+		return "显示名期望 %s，实际 %s" % [want_name, str(body[5])]
+	for i in range(5):
+		if not (body[i] is float or body[i] is int):
+			return "身体参数 %d 不是数字" % i
+	return ""
+
+func op_assert_creature_body(step: Array, ctx: Object) -> String:
+	# (assert-creature-body <type-id> <speed> <sight> <leash> <reach> <cooldown>)
+	if step.size() < 7:
+		return "assert-creature-body 需要 类型 与 5 个身体参数"
+	var want_type := str(step[1])
+	var want := [float(step[2]), float(step[3]), float(step[4]), float(step[5]), float(step[6])]
+	var keys := ["speed", "sight", "leash", "bite_reach", "bite_cooldown"]
+	for c in ctx.get_tree().get_nodes_in_group("creature"):
+		if not is_instance_valid(c) or str(c.get("entity_type")) != want_type:
+			continue
+		var got := []
+		for key in keys:
+			got.append(float(c.get(key)))
+		ctx._current.text = "断言：%s 身体参数 = %s" % [want_type.get_file(), str(got)]
+		if got != want:
+			return "身体参数期望 %s，实际 %s" % [str(want), str(got)]
+		return ""
+	return "场上没有 %s 生物" % want_type
+
+func op_assert_verb_hint(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-verb-hint 缺少提示文本"
+	var want := str(step[1])
+	var got := str(ctx.main._verb_hint)
+	ctx._current.text = "断言：动词提示 → " + want
+	if want not in got:
+		return "动词提示期望含 %s，实际 %s" % [want, got]
 	return ""
 

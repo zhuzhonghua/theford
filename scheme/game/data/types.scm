@@ -39,10 +39,20 @@
       (tags = '("creature" "faction:wild")))
     ;; The village slime is the tutorial pest: it bites, it drops gel, but it
     ;; hands out no xp — the dangerous maps are where experience comes from.
+    ;; `body` declares the movement geometry Godot applies to the sprite:
+    ;; speed (px/s), sight / leash / bite-reach (px), bite-cooldown (s).
+    ;; Keeping it on the type row means a new species is one row defining both
+    ;; its combat numbers and how it moves; the body script has no species list.
     (actor/creature/slime
       (name = "史莱姆")
       (tags = '("slime" "faction:wild"))
       (sprite = "creature:slime")
+      (body = (table
+                (speed = 28)
+                (sight = 64)
+                (leash = 80)
+                (biteReach = 18)
+                (biteCooldown = 1.4)))
       (props = (table
                  (hp = 8)
                  (maxHp = 8)
@@ -53,10 +63,18 @@
                  (bite-line = "史莱姆咬了你一口！")
                  (death-line = "史莱姆化作一滩凝胶。"))))
     ;; A swift low-hp flier of the mist paths: two axe blows, worth a little xp.
+    ;; Fast and sharp-eyed, it notices the player from far off and closes in
+    ;; quickly, but it is fragile and keeps a wider leash than the ground folk.
     (actor/creature/bat
       (name = "雾蝙蝠")
       (tags = '("bat" "faction:wild" "flying"))
       (sprite = "creature:bat")
+      (body = (table
+                (speed = 46)
+                (sight = 96)
+                (leash = 112)
+                (biteReach = 16)
+                (biteCooldown = 1.1)))
       (props = (table
                  (hp = 5)
                  (maxHp = 5)
@@ -67,11 +85,19 @@
                  (bite-line = "雾蝙蝠咬了你一口！")
                  (death-line = "雾蝙蝠化作一缕灰烬。"))))
     ;; The old ford's tank: it takes a real weapon and a level or two, hits
-    ;; harder than a slime, and pays the best xp of the three.
+    ;; harder than a slime, and pays the best xp of the three. Slow, short-sighted
+    ;; and home-bound — it cannot chase, but its cap reaches further and it bites
+    ;; less often; getting close is the price of the best reward on the map.
     (actor/creature/mushroom
       (name = "毒伞菇")
       (tags = '("mushroom" "faction:wild" "plant"))
       (sprite = "creature:mushroom")
+      (body = (table
+                (speed = 16)
+                (sight = 48)
+                (leash = 64)
+                (biteReach = 22)
+                (biteCooldown = 2.0)))
       (props = (table
                  (hp = 12)
                  (maxHp = 12)
@@ -282,6 +308,28 @@
 (define (type-prop id key default)
   (let ((p (type-props id)))
     (if p (table-ref p key default) default)))
+
+;; A creature's `body` table (movement geometry) lives on the species row, not
+;; in the Godot script: `creature.gd` fetches it once at scene-build time so the
+;; body script never needs a species list. Geometry stays with Godot in the end —
+;; this is only the declaration of the numbers Godot should apply.
+(define (type-body id)
+  (type-field id 'body #f))
+
+;; (game:creature-body type-id) → (speed sight leash biteReach biteCooldown name)
+;; A flat, bridge-marshalable row of numbers plus the species display name.
+;; Unknown types return #f so the caller keeps the script's exported defaults.
+(define (game:creature-body type-id)
+  (let* ((id (string->symbol type-id))
+         (b (type-body id)))
+    (if b
+        (list (table-ref b 'speed 28)
+              (table-ref b 'sight 64)
+              (table-ref b 'leash 80)
+              (table-ref b 'biteReach 18)
+              (table-ref b 'biteCooldown 1.4)
+              (type-name id))
+        #f)))
 
 ;; A stage table (into/lasts/fx) for things that regrow after a transform.
 (define (type-stage id)
