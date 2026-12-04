@@ -16,66 +16,175 @@ const WEATHER_NAMES := {
 	"sun": "晴", "cloud": "阴", "rain": "雨", "storm": "暴雨", "fog": "雾",
 }
 
-const HELP := "GM 指令（F8 开关）:
-  state                     当前时钟 / 天气 / 任务 / 速度 / 覆盖
-  time                      查看时间
-  time 18:30                跳到 18:30（已过则明天）
-  time +90                  前进 90 游戏分钟
-  day 2                     跳到第 2 天同一时刻
-  speed 10                  时间加速 10 倍；0 暂停，1 正常
-  weather rain              强制天气 sun/cloud/rain/storm/fog
-  weather auto              恢复按 seed 的天气
-  people                    日程、坐标、寻路进度
-  npc                       查看 GM 覆盖
-  npc smith inn-yard drinking   强制老王去酒馆
-  npc smith auto            取消老王的覆盖
-  npc clear                 取消全部覆盖
-  tp smith                  传送到老王身边
-  goto smithy-door          传送到锚点
-  anchors                   列出全部锚点
-  talk smith                传送到老王身边并打开对话
-  reload                    热重载（当前场景一起回到开局；F5 已改为存档）
-  save                      快存到 user://save1.scm（等同 F5）
-  loadgame                  从存档读档（等同 F9）
-  bag                       开关背包面板（等同 I 键）
-  bag open / bag close      打开或关闭背包面板
-  quest                     查看任务进度 / 开关任务日志（等同 J 键）
-  quest open / quest close  打开或关闭任务日志
-  volume                    查看主 / 音乐 / 音效三个音量
-  volume master 50          设置主音量 0-100（实时生效，存 user://settings.cfg）
-  volume music 30 / volume sfx 70
-  volume open / close       开关音量滑条面板（等同 O 键）
-  volume reload             从 settings.cfg 重读（验证重开保持）
-  quality                   查看 AI 档位（low|medium|high）
-  quality low               切换 AI 档位（1-3 也接受；没有 off 档）
-  prompt smith village      打印该回合送进 LLM 的 prompt（看情境行；改天气/时钟后再打一次对比）
-  story                     查看剧情事实 / 最近 beat
-  story beat <id>           手动触发一个 beat（验收用；生产时由时钟/位置触发）
-  story place <anchor>      覆盖玩家所在锚点（调试用）
-  story fact <key> <value>  写一个非保护 fact（调试用）
-  give ore 3                往背包塞物品（调试用；ore/log/axe 可简写）
-  xp 40                     加经验（调试用；跨过阈值会升级并回满生命）
-  learn smith village 炉火真旺  往 learned 缓存塞一句台词（调试传闻传播用）
-  equip axe                 把背包里的斧头装备到手上（影响 F 动词）
-  unequip                   卸下手中工具（物品留在背包里）
-  load portal               播放 SCM 验收脚本（Esc 中止/关闭 HUD）
-  load fell-tree            验收：开箱拿斧 → 两下砍树 → 树桩 → 再生
-  load equipment            验收：装备斧头 F 生效、卸下后 F 无效
-  load quests              验收：双任务并行 → J 日志 → xp/奖励
-  load level               验收：经验 → 等级 → 生命上限/挥击 → 升级回满
-   load read-sign            验收：E 阅读村口木牌
-  load inventory-panel      验收：开箱拿斧 → I 开面板 → 入包即时刷新
-  load reload-scene         验收：砍树留桩 → reload → 树与场景恢复、站位不变
-  nl 让老王去酒馆           强制走 LLM 翻译
-  clear                     清屏
+## Structured command catalogue — the single source of truth for the F8 browser.
+## The accepted verb list and `help` output are derived from it, so a new verb
+## can no longer exist while being absent from the panel. Fields:
+##   verb / usage / desc / example / detail / subs / console_only
+## `subs` rows are {usage, desc, example}; `console_only` commands are handled
+## by gm_console.gd itself and are never sent to the deterministic interpreter.
+const COMMAND_GROUPS: Array = [
+	{
+		"name": "通用 / 控制台",
+		"commands": [
+			{"verb": "help", "usage": "help / ?", "desc": "打印全部指令速查", "example": "help",
+				"detail": "面板里可按分组浏览、搜索；命令行输入 help 仍会打印完整清单。", "console_only": true},
+			{"verb": "clear", "usage": "clear", "desc": "清空 GM 日志", "example": "clear",
+				"detail": "只清日志，不改世界状态。", "console_only": true},
+			{"verb": "nl", "usage": "nl <自然语言>", "desc": "强制把一句话交给本地模型翻译成指令", "example": "nl 让老王去酒馆",
+				"detail": "输入非指令文本时也会自动走这条路径；模型只选指令形状，状态仍由确定性代码修改。"},
+			{"verb": "load", "usage": "load <脚本名>", "desc": "播放 SCM 验收脚本（Esc 中止）", "example": "load portal",
+				"detail": "脚本名见面板「验收脚本」分组；加载期间输入锁定，播放时自动收起面板。", "console_only": true},
+			{"verb": "state", "usage": "state", "desc": "总览时钟、天气、任务、矿石、速度、覆盖与 AI 档位", "example": "state"},
+		],
+	},
+	{
+		"name": "时间 / 天气",
+		"commands": [
+			{"verb": "time", "usage": "time [HH:MM | +分钟]", "desc": "查看或跳转游戏时钟", "example": "time 18:30",
+				"detail": "跳到已过去的时刻会自动顺延到明天；GM 跳时钟同样会触发树桩再生等 tick hook。",
+				"subs": [
+					{"usage": "time", "desc": "查看当前时刻与时间倍率", "example": "time"},
+					{"usage": "time 18:30", "desc": "跳到 18:30（已过则明天）", "example": "time 18:30"},
+					{"usage": "time +90", "desc": "前进 90 游戏分钟", "example": "time +90"},
+				]},
+			{"verb": "day", "usage": "day <天数>", "desc": "跳到指定天的同一时刻", "example": "day 2",
+				"detail": "从第 1 天开始；用于跨日天气、任务与剧情条件。"},
+			{"verb": "speed", "usage": "speed <倍率>", "desc": "设置时间倍率 0–60", "example": "speed 10",
+				"detail": "1 正常，0 暂停（适合截图和读面板）。read 存档保留 GM 速度，reload 会恢复到 1。"},
+			{"verb": "weather", "usage": "weather <sun|cloud|rain|storm|fog|auto>", "desc": "强制天气或恢复自动", "example": "weather rain",
+				"detail": "auto 回到按 seed 的天气计划；强制天气会进入对话 prompt。",
+				"subs": [
+					{"usage": "weather rain", "desc": "强制雨（另有 sun/cloud/storm/fog）", "example": "weather rain"},
+					{"usage": "weather auto", "desc": "取消强制，恢复按 seed 的天气", "example": "weather auto"},
+				]},
+		],
+	},
+	{
+		"name": "世界 / NPC",
+		"commands": [
+			{"verb": "people", "usage": "people", "desc": "列出 NPC 日程锚点、活动、坐标、寻路进度与可见性", "example": "people"},
+			{"verb": "npc", "usage": "npc [id <锚点> [活动] | id auto | clear]", "desc": "查看 / 设置 / 清除 NPC 日程覆盖", "example": "npc smith inn-yard drinking",
+				"detail": "短锚点自动补 village: 前缀；覆盖只改 Godot 侧的日程行，不写 Scheme 状态。",
+				"subs": [
+					{"usage": "npc", "desc": "查看当前所有覆盖", "example": "npc"},
+					{"usage": "npc smith inn-yard drinking", "desc": "强制老王去酒馆后院歇脚", "example": "npc smith inn-yard drinking"},
+					{"usage": "npc smith auto", "desc": "取消老王的覆盖", "example": "npc smith auto"},
+					{"usage": "npc clear", "desc": "取消全部覆盖", "example": "npc clear"},
+				]},
+			{"verb": "tp", "usage": "tp <npc-id | 锚点>", "desc": "传送到 NPC 身边或锚点", "example": "tp smith",
+				"detail": "快速到达对话 / 战斗现场；既有 NPC 也有锚点时优先锚点。"},
+			{"verb": "goto", "usage": "goto <锚点>", "desc": "只传送到锚点", "example": "goto smithy-door"},
+			{"verb": "anchors", "usage": "anchors", "desc": "列出当前地图全部锚点与坐标", "example": "anchors"},
+			{"verb": "talk", "usage": "talk <npc-id>", "desc": "传送到 NPC 旁并打开对话", "example": "talk smith",
+				"detail": "会先收起所有面板；测对话入口与面板暂停/恢复。"},
+		],
+	},
+	{
+		"name": "物品 / 装备",
+		"commands": [
+			{"verb": "give", "usage": "give <物品类型> [数量]", "desc": "往背包塞物品", "example": "give ore 3",
+				"detail": "简写：ore/log/stone/gel/herb/meat/salve/sword/axe；其它用完整 id，如 give item/tool/iron-axe。背包满时留在包外。"},
+			{"verb": "equip", "usage": "equip <物品类型>", "desc": "把背包里的工具/武器放进手槽", "example": "equip axe",
+				"detail": "物品仍在背包；手槽只决定 F 动词。装备后金边高亮。"},
+			{"verb": "unequip", "usage": "unequip", "desc": "卸下手槽装备", "example": "unequip"},
+			{"verb": "bag", "usage": "bag [open|close|toggle]", "desc": "开关背包面板（等同 I 键）", "example": "bag open",
+				"subs": [
+					{"usage": "bag", "desc": "切换背包面板", "example": "bag"},
+					{"usage": "bag open / bag close", "desc": "明确打开 / 关闭", "example": "bag open"},
+				]},
+		],
+	},
+	{
+		"name": "战斗 / 成长",
+		"commands": [
+			{"verb": "hp", "usage": "hp", "desc": "查看生命、上限与是否倒下", "example": "hp"},
+			{"verb": "hurt", "usage": "hurt <点数>", "desc": "对玩家造成伤害（至少 1 点）", "example": "hurt 3",
+				"detail": "走与生物咬人相同的伤害路径；归零会出现结束画面。"},
+			{"verb": "heal", "usage": "heal", "desc": "回满生命", "example": "heal"},
+			{"verb": "xp", "usage": "xp <点数>", "desc": "加经验，跨阈值会升级并回满生命", "example": "xp 40",
+				"detail": "等级与生命上限由 data/progress.scm 推导，不在 GM 侧写死。"},
+			{"verb": "slime", "usage": "slime <npc-id>", "desc": "把最近一只史莱姆引到村民身旁", "example": "slime smith",
+				"detail": "用于测村民发现威胁后逃跑；村民仍自行判定，不是直接改状态。"},
+			{"verb": "restart", "usage": "restart", "desc": "从渡口重新开始", "example": "restart"},
+		],
+	},
+	{
+		"name": "任务 / 音频 / AI",
+		"commands": [
+			{"verb": "quest", "usage": "quest [open|close]", "desc": "查看任务进度或开关任务日志（等同 J 键）", "example": "quest",
+				"subs": [
+					{"usage": "quest", "desc": "打印任务进度与经验", "example": "quest"},
+					{"usage": "quest open / quest close", "desc": "打开 / 关闭任务日志", "example": "quest open"},
+				]},
+			{"verb": "volume", "usage": "volume [master|music|sfx <0-100> | open|close|reload]", "desc": "查看 / 设置三总线音量", "example": "volume master 50",
+				"detail": "改动实时生效并写入 user://settings.cfg；reload 从配置重读。",
+				"subs": [
+					{"usage": "volume", "desc": "查看三档音量", "example": "volume"},
+					{"usage": "volume master 50", "desc": "设主音量（也支持 music / sfx）", "example": "volume master 50"},
+					{"usage": "volume open / close / reload", "desc": "开关滑条面板 / 重读配置", "example": "volume reload"},
+				]},
+			{"verb": "quality", "usage": "quality [low|medium|high|1-3]", "desc": "查看 / 切换 AI 生成档位", "example": "quality low",
+				"detail": "档位是玩家偏好，不进存档；没有 off 档。",
+				"subs": [
+					{"usage": "quality", "desc": "查看当前档位", "example": "quality"},
+					{"usage": "quality low / medium / high", "desc": "切换档位（1–3 也接受）", "example": "quality low"},
+				]},
+		],
+	},
+	{
+		"name": "剧情 / 规则 / Prompt",
+		"commands": [
+			{"verb": "story", "usage": "story [facts|beat <id>|place <锚点>|fact <key> <value>]", "desc": "查看剧情事实或手动写调试状态", "example": "story",
+				"detail": "ford. 等保护前缀的 fact 会被 Scheme 拒绝，控制台无法伪造剧情进度。",
+				"subs": [
+					{"usage": "story / story facts", "desc": "查看事实、位置与最近 beat", "example": "story"},
+					{"usage": "story beat <id>", "desc": "手动触发一个 beat", "example": "story beat arrive"},
+					{"usage": "story place <anchor>", "desc": "覆盖玩家所在锚点", "example": "story place village-gate"},
+					{"usage": "story fact <key> <value>", "desc": "写非保护 fact", "example": "story fact clue lantern"},
+				]},
+			{"verb": "mod", "usage": "mod <子命令>", "desc": "动态规则补丁调试（试炼石 / learned 规则）", "example": "mod demo",
+				"detail": "试炼石只在当前地图临时存在，切图或 mod clear 会移除。",
+				"subs": [
+					{"usage": "mod demo", "desc": "安装合法示例补丁并放试炼石", "example": "mod demo"},
+					{"usage": "mod bad", "desc": "安装非法示例，测拒绝路径", "example": "mod bad"},
+					{"usage": "mod transform / spawn / emit", "desc": "变形 / 掉矿 / 冲击玩家的补丁", "example": "mod transform"},
+					{"usage": "mod stele / ancient", "desc": "安装规则并放试炼石（真实地点变体）", "example": "mod stele"},
+					{"usage": "mod target", "desc": "只放一块无规则试炼石", "example": "mod target"},
+					{"usage": "mod rules / clear", "desc": "列出 / 清空 learned 规则", "example": "mod rules"},
+					{"usage": "mod mode [值]", "desc": "查看 / 切换补丁生成模式", "example": "mod mode"},
+					{"usage": "mod status / gen", "desc": "查看队列状态 / 看模型原始输出", "example": "mod status"},
+				]},
+			{"verb": "prompt", "usage": "prompt <npc> [topic]", "desc": "打印该回合送进 LLM 的完整 prompt", "example": "prompt smith village",
+				"detail": "全文打到引擎控制台，GM 日志只留「当前情境」行；改天气/时钟后再打一次便于对比。"},
+			{"verb": "learn", "usage": "learn <npc> <topic> <台词>", "desc": "往 learned 缓存塞一句台词", "example": "learn smith village 炉火真旺",
+				"detail": "用于测传闻传播，不必等模型真的生成。"},
+		],
+	},
+	{
+		"name": "存档 / 重载",
+		"commands": [
+			{"verb": "save", "usage": "save", "desc": "快存到 user://save1.scm（等同 F5）", "example": "save"},
+			{"verb": "loadgame", "usage": "loadgame", "desc": "从存档读档（等同 F9）", "example": "loadgame",
+				"detail": "读档会清掉 NPC 覆盖；GM 速度作为调试设置保留。"},
+			{"verb": "reload", "usage": "reload", "desc": "热重载：时钟、任务、背包与当前场景回到开局", "example": "reload",
+				"detail": "F5 已让给存档，重载只走这条命令；会恢复树/箱子/掉落物并保留玩家站位。"},
+		],
+	},
+]
 
-直接输入中文也可以（如「把时间调到晚上八点」「让老王去酒馆」），
-LLM 会把它翻译成上面的一条指令再执行。"
+## Verbs accepted by the deterministic interpreter, derived from the catalogue.
+static func _catalog_verbs() -> PackedStringArray:
+	var out := PackedStringArray()
+	for group in COMMAND_GROUPS:
+		for entry in group.get("commands", []):
+			if bool(entry.get("console_only", false)):
+				continue
+			var verb := str(entry.get("verb", ""))
+			if verb != "" and not out.has(verb):
+				out.append(verb)
+	return out
 
-const GM_COMMANDS := ["state", "time", "day", "speed", "weather", "people", "npc",
-		"tp", "goto", "anchors", "talk", "reload", "bag", "give", "equip", "unequip",
-		"hp", "hurt", "heal", "xp", "restart", "slime", "quest", "volume", "quality", "nl", "prompt",
-		"save", "loadgame", "story", "mod", "learn"]
+var gm_verbs: PackedStringArray = _catalog_verbs()
 
 ## Short names the GM `give` command accepts; anything else is treated as a
 ## full type id ("item/material/ore").
@@ -98,11 +207,27 @@ var overrides := {}      # npc id -> {anchor, activity}, applied over game:peopl
 func _init(main_node: Node) -> void:
 	main = main_node
 
+func catalog() -> Array:
+	return COMMAND_GROUPS
+
 func help_text() -> String:
-	return HELP
+	## Render the same catalogue the F8 browser uses, so `help` in the console
+	## can never be shorter than what the panel shows.
+	var lines: PackedStringArray = []
+	lines.append("GM 指令（F8 开关）— %d 条，另可直接输入中文交给 LLM" % gm_verbs.size())
+	for group in COMMAND_GROUPS:
+		lines.append("")
+		lines.append("【%s】" % str(group.get("name", "")))
+		for entry in group.get("commands", []):
+			lines.append("  %-42s %s" % [str(entry.get("usage", "")), str(entry.get("desc", ""))])
+			for sub in entry.get("subs", []):
+				lines.append("      %-38s %s" % [str(sub.get("usage", "")), str(sub.get("desc", ""))])
+	lines.append("")
+	lines.append("验收脚本：F8 面板左侧「验收脚本」分组列出全部脚本（load <脚本名> 播放）。")
+	return "\n".join(lines)
 
 func is_gm_command(word: String) -> bool:
-	return GM_COMMANDS.has(word.to_lower())
+	return gm_verbs.has(word.to_lower())
 
 ## Rewrite one `game:people` row with any active GM override. Called by main
 ## before it repaths or displays villagers, so overriding never mutates state
@@ -127,7 +252,7 @@ func execute(line: String) -> String:
 	var rest := args.slice(1)
 	if cmd == "nl":
 		return await _natural(" ".join(rest))
-	if not GM_COMMANDS.has(cmd):
+	if not gm_verbs.has(cmd):
 		return await _natural(line.strip_edges())
 	return await _direct(cmd, rest)
 
@@ -177,7 +302,7 @@ func _natural(text: String) -> String:
 	if line == "":
 		return "LLM 没有给出指令（模型未加载或生成失败）；可以直接输入 help 查看指令"
 	var head := line.split(" ", false)
-	if head.is_empty() or not GM_COMMANDS.has(head[0].to_lower()):
+	if head.is_empty() or not gm_verbs.has(head[0].to_lower()):
 		return "LLM 返回了无法执行的指令：%s" % line
 	var out: String = await _direct(head[0].to_lower(), head.slice(1))
 	return "LLM → %s\n%s" % [line, out]

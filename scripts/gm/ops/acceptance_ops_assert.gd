@@ -67,6 +67,7 @@ const OPS := {
 	"assert-levelup": "op_assert_levelup",
 	"assert-ui-panel": "op_assert_ui_panel",
 	"assert-close-even": "op_assert_close_even",
+	"assert-gm-catalog": "op_assert_gm_catalog",
 	"assert-log-panel-text": "op_assert_log_panel_text",
 	"assert-map-panel-items": "op_assert_map_panel_items",
 	"assert-story-fact-absent": "op_assert_story_fact_absent",
@@ -1192,6 +1193,59 @@ func op_assert_close_even(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：%s 关闭按钮上/右等距" % str(step[1])
 	if absf(top_gap - right_gap) > 1.0:
 		return "关闭按钮距上 %.0f、距右 %.0f，不相等" % [top_gap, right_gap]
+	return ""
+
+## GM panel browser regression: mode = open|closed|complete|contains|close-button.
+## `complete` is the important one — every verb in the interpreter's list and
+## every acceptance script on disk must be present in the rendered browser.
+func op_assert_gm_catalog(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-gm-catalog 需要模式"
+	if ctx.main.gm == null:
+		return "GM 模块不可用"
+	var gm: CanvasLayer = ctx.main.gm
+	var mode := str(step[1])
+	match mode:
+		"open", "closed":
+			var want := mode == "open"
+			ctx._current.text = "断言：GM 面板%s" % ("打开" if want else "关闭")
+			if bool(gm.is_open) != want:
+				return "期望%s，实际%s" % ["打开" if want else "关闭",
+						"打开" if gm.is_open else "关闭"]
+		"contains":
+			if step.size() < 3:
+				return "assert-gm-catalog contains 需要文本"
+			var needle := str(step[2])
+			ctx._current.text = "断言：GM 指令手册含 " + needle
+			if not needle in str(gm.catalog_text()):
+				return "指令手册未包含：" + needle
+		"complete":
+			ctx._current.text = "断言：GM 指令手册列出全部指令与脚本"
+			var text := str(gm.catalog_text())
+			for verb in gm.command_verbs():
+				if not str(verb) in text:
+					return "指令手册缺少指令：" + str(verb)
+			for group in gm.group_names():
+				if not str(group) in text:
+					return "指令手册缺少分组：" + str(group)
+			for name in gm.script_names():
+				if not str(name) in text:
+					return "指令手册缺少验收脚本：" + str(name)
+			if not "示例：" in text or not "说明：" in text:
+				return "指令手册缺少用法 / 说明"
+		"close-button":
+			var util := load("res://scripts/panel_util.gd")
+			var frame: Control = util.find_frame(gm)
+			var button: Button = util.find_close_button(gm)
+			if frame == null or button == null:
+				return "GM 面板没有可测的关闭按钮"
+			var top_gap: float = button.get_global_rect().position.y - frame.get_global_rect().position.y
+			var right_gap: float = frame.get_global_rect().end.x - button.get_global_rect().end.x
+			ctx._current.text = "断言：GM 面板关闭按钮上/右等距"
+			if absf(top_gap - right_gap) > 1.0:
+				return "关闭按钮距上 %.0f、距右 %.0f，不相等" % [top_gap, right_gap]
+		_:
+			return "未知 assert-gm-catalog 模式：" + mode
 	return ""
 
 func op_assert_log_panel_text(step: Array, ctx: Object) -> String:
