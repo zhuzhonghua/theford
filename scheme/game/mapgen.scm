@@ -354,13 +354,17 @@
           ((string=? (car (car ps)) kind) (car ps))
           (else (loop (cdr ps))))))
 
-(define (mg-portal-rows portals cells)
-  (let loop ((ps portals) (cs cells) (acc '()))
+;; Portal rows carry the door's side as a fourth field: Godot rotates the hint
+;; arrow with it, so an east/west gate points out of the map instead of down
+;; like the authored village doors. The cell still comes from `doors`, so the
+;; arrow and the walkable trigger are the same tile by construction.
+(define (mg-portal-rows portals doors)
+  (let loop ((ps portals) (ds doors) (acc '()))
     (if (null? ps)
         (reverse acc)
-        (loop (cdr ps) (cdr cs)
+        (loop (cdr ps) (cdr ds)
               (cons (list (symbol->string (table-ref (car ps) 'id ""))
-                          (caar cs) (cadar cs))
+                          (cadr (car ds)) (caddr (car ds)) (car (car ds)))
                     acc)))))
 
 (define (mapgen-layout id)
@@ -421,7 +425,7 @@
                   sign-anchors
                   ancient-anchors
                   (mg-gate-anchors portals doors))
-          (mg-portal-rows portals door-cells)
+          (mg-portal-rows portals doors)
           props
           (table-ref m 'theme "forest"))))
 

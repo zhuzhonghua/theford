@@ -18,6 +18,7 @@ const OPS := {
 	"assert-map-name": "op_assert_map_name",
 	"assert-map-layout": "op_assert_map_layout",
 	"assert-map-theme": "op_assert_map_theme",
+	"assert-portal-hint": "op_assert_portal_hint",
 	"assert-near": "op_assert_near",
 	"assert-npc": "op_assert_npc",
 	"assert-last-entity-type": "op_assert_last_entity_type",
@@ -36,6 +37,7 @@ const OPS := {
 	"assert-craft-icons": "op_assert_craft_icons",
 	"assert-craft-button-stable": "op_assert_craft_button_stable",
 	"assert-dialog": "op_assert_dialog",
+	"assert-read-panel": "op_assert_read_panel",
 	"assert-dialog-text": "op_assert_dialog_text",
 	"assert-dialog-fit": "op_assert_dialog_fit",
 	"assert-tidy": "op_assert_tidy",
@@ -64,6 +66,7 @@ const OPS := {
 	"assert-hud-message": "op_assert_hud_message",
 	"assert-levelup": "op_assert_levelup",
 	"assert-ui-panel": "op_assert_ui_panel",
+	"assert-close-even": "op_assert_close_even",
 	"assert-log-panel-text": "op_assert_log_panel_text",
 	"assert-map-panel-items": "op_assert_map_panel_items",
 	"assert-story-fact-absent": "op_assert_story_fact_absent",
@@ -305,6 +308,53 @@ func op_assert_map_theme(step: Array, ctx: Object) -> String:
 			return "墙树帧期望 %s，实际 %s" % [str(want_frame), str(wall_tree.region_rect)]
 		if wall_tree.region_rect.size.y > 32.0:
 			return "墙树高 %dpx，超过两层（32px）" % int(wall_tree.region_rect.size.y)
+	return ""
+
+## Generated doors must show their arrow on the tile that actually triggers
+## travel, pointing out of the map. This catches the old -12px offset that put
+## the hint in the row above the door and made the crossing feel unresponsive.
+func op_assert_portal_hint(step: Array, ctx: Object) -> String:
+	var wanted_id := str(step[1]) if step.size() >= 2 else ""
+	var wanted_side := str(step[2]) if step.size() >= 3 else ""
+	var root: Node = null
+	if ctx.main.world != null:
+		root = ctx.main.world.get_node_or_null("Portals")
+	if root == null:
+		return "当前地图没有 Portals 节点"
+	var sides := {}
+	var layout: Variant = await Game.call_async("game:map-layout", [ctx.main.current_map_id()])
+	if layout is Array and layout.size() >= 3 and layout[2] is Array:
+		for row in layout[2]:
+			if row is Array and row.size() >= 4:
+				sides[str(row[0])] = str(row[3])
+	var checked := 0
+	for node in root.get_children():
+		if not node is Node2D:
+			continue
+		var pid := str(node.name)
+		if wanted_id != "" and pid != wanted_id:
+			continue
+		var hint := node.get_node_or_null("Hint") as Sprite2D
+		if hint == null:
+			return pid + " 没有箭头"
+		if hint.position.length() > 1.0:
+			return "%s 箭头偏离触发格：%s" % [pid, str(hint.position)]
+		var side := str(sides.get(pid, ""))
+		if wanted_side != "" and side != wanted_side:
+			return "%s 门方向期望 %s，实际 %s" % [pid, wanted_side, side]
+		var want_rotation := 0.0
+		if side == "west":
+			want_rotation = PI / 2.0
+		elif side == "east":
+			want_rotation = -PI / 2.0
+		else:
+			return pid + " 的门布局没有 side 字段"
+		if absf(hint.rotation - want_rotation) > 0.01:
+			return "%s 箭头方向不对：%.2f，期望 %.2f" % [pid, hint.rotation, want_rotation]
+		checked += 1
+	if checked == 0:
+		return "没有找到门 " + wanted_id
+	ctx._current.text = "断言：门箭头落在触发格且朝外"
 	return ""
 
 func op_assert_mod_check(step: Array, ctx: Object) -> String:
@@ -741,6 +791,57 @@ func op_assert_dialog(step: Array, ctx: Object) -> String:
 				"打开" if ctx.main.dialog_ui.is_open else "关闭"]
 	return ""
 
+## Readable fixtures now use the centred scrollable panel. Optional third arg
+## "scroll" requires the body to be taller than the frame (long prose case).
+func op_assert_read_panel(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-read-panel 需要 open|closed"
+	if ctx.main.dialog_ui == null:
+		return "阅读面板不可用"
+	var want_open := str(step[1]) == "open"
+	var have_open: bool = bool(ctx.main.dialog_ui.lore_panel_open())
+	if have_open != want_open:
+		return "阅读面板期望%s，实际%s" % [
+			String("打开") if want_open else String("关闭"),
+			String("打开") if have_open else String("关闭")]
+	if not want_open:
+		return ""
+	ctx._current.text = "断言：阅读面板已打开"
+	for i in range(2, step.size()):
+		var extra := str(step[i])
+		if extra == "scroll":
+			if int(ctx.main.dialog_ui.lore_scroll_max()) <= 0:
+				return "阅读面板没有滚动空间，长文会被截断"
+		elif extra.begins_with("title:"):
+			var needle := extra.substr(6)
+			var title := str(ctx.main.dialog_ui.lore_title())
+			if not needle in title:
+				return "阅读面板标题期望含「%s」，实际「%s」" % [needle, title]
+		elif extra.begins_with("skin:"):
+			var want_skin := extra.substr(5)
+			var have_skin := str(ctx.main.dialog_ui.lore_frame_path())
+			if not have_skin.ends_with(want_skin):
+				return "阅读面板外框期望 %s，实际 %s" % [want_skin, have_skin]
+		elif extra == "close:clear":
+			# The X button and the gold rule used to touch, so the rule caught
+			# hover on the button's bottom edge and made the X flicker.
+			var metrics: Dictionary = ctx.main.dialog_ui.lore_close_metrics()
+			if metrics.is_empty():
+				return "阅读面板没有关闭按钮布局数据"
+			var button: Rect2 = metrics.get("button", Rect2())
+			var rule: Rect2 = metrics.get("rule", Rect2())
+			if metrics.get("size", Vector2.ZERO) != Vector2(36, 36):
+				return "关闭按钮尺寸与其他面板不一致：%s" % str(metrics.get("size", Vector2.ZERO))
+			if not bool(metrics.get("hover_distinct", false)):
+				return "关闭按钮 hover 与普通状态同色，鼠标移上去看不到反馈"
+			if rule.position.y < button.end.y + 8.0:
+				return "关闭按钮与分隔线太近或重叠：按钮底 %.0f，分隔线顶 %.0f" % [
+					button.end.y, rule.position.y]
+			var blockers: Array = metrics.get("blockers", [])
+			if not blockers.is_empty():
+				return "关闭按钮被上层控件挡住鼠标：%s" % str(blockers)
+	return ""
+
 func op_assert_dialog_text(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
 		return "assert-dialog-text 缺少文本"
@@ -1069,6 +1170,28 @@ func op_assert_ui_panel(step: Array, ctx: Object) -> String:
 		return "期望%s，实际%s" % [
 			"打开" if want_panel_open else "关闭",
 			"打开" if bool(target_panel.is_open) else "关闭"]
+	return ""
+
+## Every modal's top-right X must sit the same distance from the frame's top
+## and right edges. This guards the shared PanelUtil close-button layout.
+func op_assert_close_even(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-close-even 需要面板名"
+	var panel: Variant = ctx.main.input_router.panel_named(str(step[1]))
+	if panel == null:
+		return "未知面板：" + str(step[1])
+	var util := load("res://scripts/panel_util.gd")
+	var frame: Control = util.find_frame(panel)
+	var button: Button = util.find_close_button(panel)
+	if frame == null or button == null:
+		return "面板没有可测的关闭按钮：" + str(step[1])
+	var frame_rect: Rect2 = frame.get_global_rect()
+	var button_rect: Rect2 = button.get_global_rect()
+	var top_gap: float = button_rect.position.y - frame_rect.position.y
+	var right_gap: float = frame_rect.end.x - button_rect.end.x
+	ctx._current.text = "断言：%s 关闭按钮上/右等距" % str(step[1])
+	if absf(top_gap - right_gap) > 1.0:
+		return "关闭按钮距上 %.0f、距右 %.0f，不相等" % [top_gap, right_gap]
 	return ""
 
 func op_assert_log_panel_text(step: Array, ctx: Object) -> String:

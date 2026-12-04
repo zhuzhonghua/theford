@@ -221,7 +221,7 @@
       (props = (table
                  (capacity = 8))))
     (fixture/sign
-      (name = "sign")
+      (name = "木牌")
       (tags = '("wooden" "readable"))
       (solid = #t)
       (sprite = "fixture:sign")

@@ -4,6 +4,9 @@ extends RefCounted
 ## hard 2px edges, 36px icon close button. No inheritance; panels stay
 ## standalone CanvasLayers like the rest of the project.
 
+## Shared inset for every top-right close button: the same distance from the
+## frame's top and right edges, so all panels line up with the reading panel.
+const CLOSE_INSET := 12.0
 const WOOD := "res://assets/na/Ui/Theme/Theme Wood/nine_path_panel.png"
 const WOOD_FRAME := "res://assets/na/Ui/Theme/Theme Wood/nine_path_panel_2.png"
 const PAPER := Color(0.973, 0.875, 0.671)      # #f8dfab
@@ -158,7 +161,7 @@ static func build_shell(host: CanvasLayer, font: Font, panel_name: String,
 	head.add_theme_constant_override("separation", 8)
 	var head_margin := MarginContainer.new()
 	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
-		head_margin.add_theme_constant_override(side, 10)
+		head_margin.add_theme_constant_override(side, int(CLOSE_INSET))
 	head_margin.add_child(head)
 	column.add_child(head_margin)
 
@@ -235,10 +238,10 @@ static func add_close_button(host: CanvasLayer, font: Font, parent: Control = nu
 	close.anchor_top = 0.0
 	close.anchor_right = 1.0
 	close.anchor_bottom = 0.0
-	close.offset_left = -48.0
-	close.offset_top = 8.0
-	close.offset_right = -12.0
-	close.offset_bottom = 44.0
+	close.offset_left = -(CLOSE_INSET + 36.0)
+	close.offset_top = CLOSE_INSET
+	close.offset_right = -CLOSE_INSET
+	close.offset_bottom = CLOSE_INSET + 36.0
 	if frame != null:
 		frame.add_child(close)
 	else:

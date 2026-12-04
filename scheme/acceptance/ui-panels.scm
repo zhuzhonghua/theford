@@ -11,23 +11,27 @@
 
     (list "press" "c")
     (list "assert-ui-panel" "status" "open")
+    (list "assert-close-even" "status")
     (list "press" "c")
     (list "assert-ui-panel" "status" "closed")
 
     (list "press" "l")
     (list "assert-ui-panel" "log" "open")
+    (list "assert-close-even" "log")
     (list "assert-log-panel-text" "你受到")
     (list "press" "l")
     (list "assert-ui-panel" "log" "closed")
 
     (list "press" "m")
     (list "assert-ui-panel" "map" "open")
+    (list "assert-close-even" "map")
     (list "assert-map-panel-items" "4")
     (list "press" "m")
     (list "assert-ui-panel" "map" "closed")
 
     (list "press" "h")
     (list "assert-ui-panel" "help" "open")
+    (list "assert-close-even" "help")
     (list "press" "h")
     (list "assert-ui-panel" "help" "closed")
 
@@ -38,6 +42,7 @@
     (list "assert-ui-panel" "status" "closed")
     (list "click-hud-button" "bag")
     (list "assert-panel" "open")
+    (list "assert-close-even" "bag")
     (list "click-panel-close" "bag")
     (list "assert-panel" "closed")
     (list "click-hud-button" "map")

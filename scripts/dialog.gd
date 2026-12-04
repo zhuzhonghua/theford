@@ -6,6 +6,15 @@ extends CanvasLayer
 ##   玩家选话题 → Scheme 查状态（LLM 可用时生成台词）→ 确定性状态更新
 ## All calls are async RPC (Game.call_async), so the main thread keeps
 ## rendering while the logic thread thinks.
+##
+## NPCs keep the bottom parchment. Readable fixtures (signs, steles, old trees)
+## use a centred, scrollable reading panel built from PanelUtil: their prose is
+## often much longer than a talk line, and the old bottom box paged it one E at
+## a time. Both modes share this script, so the acceptance API (is_open,
+## dialog_text, close, modal_input) stays the same.
+const PanelUtil := preload("res://scripts/panel_util.gd")
+const LORE_FRAME := "res://assets/na/Ui/Dialog/DialogueBoxSimple.png"
+const LORE_PLAQUE := "res://assets/na/Ui/Dialog/ChoiceBox.png"
 
 # Portrait asset paths come from data/catalog.scm (catalog-faceset).
 # The npc_id keys must match scheme/game/main.scm.
@@ -51,6 +60,15 @@ var _source_base := ""
 ## optional streamed model detail. The learned/decision machinery stays off.
 var _lore_mode := false
 var _stream_base := ""
+## Centred reading panel: a child CanvasLayer so main.tscn stays untouched.
+var _lore_layer: CanvasLayer
+var _lore_text: RichTextLabel
+var _lore_title: Label
+var _lore_source: Label
+var _lore_scroll: ScrollContainer
+var _lore_frame: NinePatchRect
+var _lore_close: Button
+var _lore_rule: ColorRect
 
 func _ready() -> void:
 	visible = false
@@ -77,12 +95,184 @@ func apply_font(f: Font) -> void:
 		_source_label.add_theme_font_override("font", f)
 		_source_label.add_theme_font_size_override("font_size", 15)
 		_source_label.add_theme_color_override("font_color", Color(0.45, 0.32, 0.20, 0.9))
+	_build_lore_panel(f)
+
+## One code-built modal for every long readable text. It borrows the game's
+## own parchment-and-orange dialogue art (the talk box uses the same family),
+## with a title plaque and a footer hint, so an inscription reads as an in-game
+## object instead of a generic product modal. The scroll container is still a
+## real ScrollContainer: long steles stay fully readable, not paged by E.
+func _build_lore_panel(f: Font) -> void:
+	if _lore_layer != null:
+		return
+	_lore_layer = CanvasLayer.new()
+	_lore_layer.name = "LorePanel"
+	_lore_layer.layer = 29
+	add_child(_lore_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_lore_layer.add_child(root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.12, 0.08, 0.05, 0.72)  # warm dusk, not a blue app overlay
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+
+	var frame := NinePatchRect.new()
+	frame.texture = load(LORE_FRAME)
+	frame.patch_margin_left = 12
+	frame.patch_margin_top = 10
+	frame.patch_margin_right = 12
+	frame.patch_margin_bottom = 10
+	frame.anchor_left = 0.5
+	frame.anchor_top = 0.5
+	frame.anchor_right = 0.5
+	frame.anchor_bottom = 0.5
+	frame.offset_left = -380.0
+	frame.offset_top = -260.0
+	frame.offset_right = 380.0
+	frame.offset_bottom = 260.0
+	frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(frame)
+	_lore_frame = frame
+
+	# Small parchment nameplate, like the one on the bottom talk box.
+	var plaque := NinePatchRect.new()
+	plaque.texture = load(LORE_PLAQUE)
+	plaque.patch_margin_left = 8
+	plaque.patch_margin_top = 6
+	plaque.patch_margin_right = 8
+	plaque.patch_margin_bottom = 6
+	plaque.offset_left = 22.0
+	plaque.offset_top = 12.0
+	plaque.offset_right = 244.0
+	plaque.offset_bottom = 48.0
+	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(plaque)
+	_lore_title = PanelUtil.label(f, "阅读", 22, PanelUtil.INK)
+	_lore_title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lore_title.offset_left = 12.0
+	_lore_title.offset_top = 2.0
+	_lore_title.offset_right = -12.0
+	_lore_title.offset_bottom = -2.0
+	_lore_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lore_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_lore_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_child(_lore_title)
+
+	# Reuse the exact close button the other panels get from PanelUtil: same
+	# centred icon, 36×36 hit area and 12px inset from the frame edge. Keeping
+	# its own offsets here was what made it look pasted on. Only the hover and
+	# pressed colours are added, so the mouse actually gets a visible response.
+	var close := PanelUtil.add_close_button(self, f, frame)
+	close.name = "CloseButton"
+	# PanelUtil now gives every panel the same top/right inset (12px).
+	var hover := PanelUtil.close_style()
+	hover.bg_color = Color(0.89, 0.74, 0.45, 1.0)
+	close.add_theme_stylebox_override("hover", hover)
+	var pressed := PanelUtil.close_style()
+	pressed.bg_color = Color(0.76, 0.57, 0.32, 1.0)
+	close.add_theme_stylebox_override("pressed", pressed)
+	_lore_close = close
+
+	# Decoration must never steal hover from the button painted under it. The
+	# rule also sits below the button with a gap, not across its lower border.
+	var rule := ColorRect.new()
+	rule.name = "Rule"
+	rule.color = PanelUtil.GOLD
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.anchor_right = 1.0
+	rule.offset_left = 28.0
+	rule.offset_right = -12.0  # ends under the close button's right edge
+	rule.offset_top = 56.0
+	rule.offset_bottom = 58.0
+	frame.add_child(rule)
+	_lore_rule = rule
+
+	var margin := MarginContainer.new()
+	margin.anchor_right = 1.0
+	margin.anchor_bottom = 1.0
+	margin.offset_left = 30.0
+	margin.offset_top = 74.0
+	margin.offset_right = -30.0
+	margin.offset_bottom = -48.0
+	frame.add_child(margin)
+	_lore_scroll = ScrollContainer.new()
+	_lore_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_lore_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_lore_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lore_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(_lore_scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 6)
+	_lore_scroll.add_child(content)
+	_lore_text = PanelUtil.rich_text(f, 21)
+	# The outer ScrollContainer owns the wheel; a nested scrolling label would
+	# swallow it and leave the plaque fixed while the words moved.
+	_lore_text.scroll_active = false
+	_lore_text.fit_content = true
+	content.add_child(_lore_text)
+	_style_lore_scrollbar(_lore_scroll)
+
+	_lore_source = PanelUtil.label(f, "", 14, PanelUtil.INK)
+	_lore_source.anchor_right = 1.0
+	_lore_source.anchor_top = 1.0
+	_lore_source.anchor_bottom = 1.0
+	_lore_source.offset_left = 32.0
+	_lore_source.offset_top = -40.0
+	_lore_source.offset_right = -360.0
+	_lore_source.offset_bottom = -12.0
+	_lore_source.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_lore_source.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(_lore_source)
+	var hint := PanelUtil.label(f, "E / Esc 合上 · 滚轮翻看", 14, PanelUtil.INK)
+	hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.anchor_left = 1.0
+	hint.anchor_top = 1.0
+	hint.anchor_right = 1.0
+	hint.anchor_bottom = 1.0
+	hint.offset_left = -320.0
+	hint.offset_top = -40.0
+	hint.offset_right = -32.0
+	hint.offset_bottom = -12.0
+	frame.add_child(hint)
+	_lore_layer.visible = false
+
+## The default grey scrollbar broke the parchment illusion. Give it the same
+## brown edge and gold grabber as the rest of the game's UI.
+func _style_lore_scrollbar(scroll: ScrollContainer) -> void:
+	var bar := scroll.get_v_scroll_bar()
+	if bar == null:
+		return
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.95, 0.86, 0.66, 0.9)
+	back.border_color = PanelUtil.FRAME
+	back.set_border_width_all(2)
+	for part in ["normal", "hover", "pressed"]:
+		bar.add_theme_stylebox_override(part, back)
+	var grab := StyleBoxFlat.new()
+	grab.bg_color = PanelUtil.GOLD
+	grab.border_color = PanelUtil.FRAME
+	grab.set_border_width_all(2)
+	for part in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		bar.add_theme_stylebox_override(part, grab)
+
+func close_panel() -> void:
+	close()
 
 ## ------------------------------------------------------------------ flow --
 
 func open_npc(npc: Node2D) -> void:
 	_lore_mode = false
 	_stream_base = ""
+	_text = $Box/Text
+	$Box.visible = true
+	if _lore_layer != null:
+		_lore_layer.visible = false
 	_portrait.visible = true
 	_npc_id = npc.npc_id
 	await _set_portrait(_npc_id)
@@ -125,6 +315,9 @@ func close() -> void:
 	is_open = false
 	Modals.pop(self)
 	_typing = false
+	if _lore_layer != null:
+		_lore_layer.visible = false
+	_text = $Box/Text
 	_text.text = ""
 	_pages.clear()
 	_page_index = 0
@@ -144,12 +337,20 @@ func open_lore(host: String, title: String, text: String) -> void:
 	_source_base = ""
 	_set_source("")
 	_clear_menu()
+	# Long prose lives in the centred reading panel, not the bottom talk box.
+	# _text is redirected so dialog_text()/acceptance still see the same line.
+	if _lore_layer == null:
+		_build_lore_panel(cjk_font)
+	_text = _lore_text
+	_lore_title.text = title
 	_text.text = text
 	_pages.clear()
 	_page_index = 0
 	_stream_base = text
 	_stream_buf = ""
-	_fit_box(true)
+	$Box.visible = false
+	_lore_layer.visible = true
+	_lore_scroll.scroll_vertical = 0
 	visible = true
 	is_open = true
 	Modals.push(self)
@@ -190,6 +391,60 @@ func _lore_source_text(source: String) -> String:
 ## Id of the npc currently being talked to, "" when the panel is closed.
 func current_npc_id() -> String:
 	return _npc_id if is_open else ""
+
+## True while the centred reading panel (not the bottom talk box) is up.
+func lore_panel_open() -> bool:
+	return is_open and _lore_mode
+
+func lore_title() -> String:
+	return _lore_title.text if _lore_title != null else ""
+
+## How far the reading panel can scroll. Acceptance uses it to prove a long
+## inscription is reachable instead of clipped behind a fixed-height box.
+## Resource path of the reading panel's frame. Acceptance uses it to keep the
+## panel on the game's own dialogue art instead of drifting back to a generic
+## product modal.
+func lore_frame_path() -> String:
+	if _lore_frame == null or _lore_frame.texture == null:
+		return ""
+	return _lore_frame.texture.resource_path
+
+func lore_scroll_max() -> int:
+	if _lore_scroll == null:
+		return 0
+	var bar := _lore_scroll.get_v_scroll_bar()
+	return int(bar.max_value) if bar != null else 0
+
+## Close-button layout as seen by the mouse. Acceptance checks that no other
+## mouse-stopping decoration covers the button and that the gold rule starts
+## below it: an overlapping rule used to steal hover and make the X flicker.
+func lore_close_metrics() -> Dictionary:
+	if _lore_frame == null or _lore_close == null or _lore_rule == null:
+		return {}
+	var button: Rect2 = _lore_close.get_rect()
+	var normal := _lore_close.get_theme_stylebox("normal")
+	var hover := _lore_close.get_theme_stylebox("hover")
+	var hover_distinct := true
+	if normal is StyleBoxFlat and hover is StyleBoxFlat:
+		hover_distinct = (normal as StyleBoxFlat).bg_color != (hover as StyleBoxFlat).bg_color
+	var blockers: Array[String] = []
+	for child in _lore_frame.get_children():
+		if child == _lore_close or not (child is Control):
+			continue
+		var control := child as Control
+		if (control.mouse_filter == Control.MOUSE_FILTER_STOP
+				and control.get_rect().intersects(button)):
+			blockers.append(String(control.name))
+	return {
+		"button": button,
+		"size": _lore_close.size,
+		"rule": _lore_rule.get_rect(),
+		"blockers": blockers,
+		"hover_distinct": hover_distinct,
+	}
+
+func verb_hint() -> String:
+	return "E / Esc 关闭阅读面板" if lore_panel_open() else ""
 
 ## Current visible panel text; acceptance uses it to prove a readable fixture
 ## showed its authored line or the narrator's detail.
@@ -286,8 +541,8 @@ func _split_pages(text: String) -> PackedStringArray:
 ## Fit the parchment to the current text. With `use_visible` the typewriter's
 ## partial line is measured, so the box grows with what the player can see.
 func _fit_box(use_visible := false) -> void:
-	if _text == null or _box == null:
-		return
+	if _text == null or _box == null or _lore_mode:
+		return  # the reading panel is sized by the shell, not the talk box
 	var measured := _visible_content_height() if use_visible else float(_text.get_content_height())
 	var text_h := clampf(measured, TEXT_MIN_HEIGHT, TEXT_MAX_HEIGHT)
 	_text.offset_top = TEXT_TOP
@@ -346,7 +601,15 @@ func _choose(topic: String) -> void:
 ## Split the final line into pages and show the first one. Long replies are
 ## read here, in the talk panel, by pressing E — never in the F1 HUD.
 func _show_reply(reply: String, instant: bool) -> void:
-	_pages = _split_pages(_strip_name(reply).strip_edges())
+	var full := _strip_name(reply).strip_edges()
+	if _lore_mode:
+		# The reading panel scrolls; no E-paging through a long inscription.
+		_pages = PackedStringArray([full])
+		_page_index = 0
+		_text.text = full
+		_text.visible_ratio = 1.0
+		return
+	_pages = _split_pages(full)
 	_page_index = 0
 	_show_page(instant)
 
@@ -372,6 +635,8 @@ func _show_page(instant := false) -> void:
 
 ## True when E has another page to reveal. Used by modal_input and acceptance.
 func next_page() -> bool:
+	if _lore_mode:
+		return false
 	if not is_open or _page_index >= _pages.size() - 1:
 		return false
 	_page_index += 1
@@ -391,6 +656,13 @@ func _on_stream_pieces(pieces: PackedStringArray) -> void:
 	# "squeezes" them out as real characters arrive.
 	var shown := _stream_buf.strip_edges()
 	if shown.is_empty():
+		return
+	if _lore_mode:
+		# Append the model's detail in place; the scroll container exposes the
+		# rest of a long paragraph and the authored line stays above it.
+		_text.text = (_stream_base + "\n" if not _stream_base.is_empty() else "") + shown
+		_text.visible_ratio = 1.0
+		Audio.play("type")
 		return
 	if _text.text == "……（思考中）" or _text.text == "……":
 		_text.text = ""
@@ -429,6 +701,10 @@ func _source_text(decision: Array) -> String:
 			return ""
 
 func _set_source(text: String) -> void:
+	if _lore_mode:
+		if _lore_source != null:
+			_lore_source.text = text
+		return
 	if _source_label != null:
 		_source_label.text = text
 
@@ -482,6 +758,13 @@ func _run_typewriter(line: String) -> void:
 ## Called by the modal stack while this dialog is on top.
 func modal_input(event: InputEvent) -> bool:
 	if not is_open:
+		return false
+	if _lore_mode:
+		if event.is_action_pressed("interact") \
+				or (event is InputEventKey and event.pressed and not event.echo \
+						and event.keycode == KEY_ESCAPE):
+			close()
+			return true
 		return false
 	if event.is_action_pressed("interact"):
 		if _typing:

@@ -120,10 +120,15 @@ func build(map_id: String, layout: Variant) -> Node2D:
 		hint.name = "Hint"
 		hint.texture = load(PORTAL_HINT)
 		hint.modulate = Color(1, 0.85, 0.25, 1)
-		hint.position = Vector2(0, -12)
-		# Doors sit on a wall, so the arrow points away from the map: a door in the
-		# west third leads out to the left, everything else to the right.
-		hint.flip_h = int(p[1]) < width_cells / 2
+		# The arrow marks the walkable trigger tile itself. The old -12px offset
+		# put it in the row above the door, so a player aimed at the arrow never
+		# stepped onto the portal and the crossing felt slow.
+		hint.position = Vector2.ZERO
+		# Arrow.png points down; rotate it to the door's exit direction. The
+		# authored village doors still use the down arrow, so only generated
+		# side doors change.
+		var side := str(p[3]) if p.size() >= 4 else "east"
+		hint.rotation = PI / 2.0 if side == "west" else -PI / 2.0
 		hint.z_index = 10
 		marker.add_child(hint)
 

@@ -30,6 +30,8 @@
     (list "assert-map-name" "林间空地")
     (list "assert-map-layout" "glade")
     (list "assert-map-theme" "glade" "meadow" "2" "12")
+    ;; 门箭头必须画在触发格上并朝地图外，否则玩家追着箭头走却过不了门。
+    (list "assert-portal-hint" "to-oldford" "east")
     (list "assert-near" "gate-to-grove")
 
     (list "note" "林间空地东边的门通旧渡口：走 gate-to-oldford 按方向键过去" "2.2")
