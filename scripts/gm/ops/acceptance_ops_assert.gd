@@ -18,6 +18,9 @@ const OPS := {
 	"assert-map-name": "op_assert_map_name",
 	"assert-map-layout": "op_assert_map_layout",
 	"assert-map-theme": "op_assert_map_theme",
+	"assert-map-title": "op_assert_map_title",
+	"assert-map-title-prompt": "op_assert_map_title_prompt",
+	"assert-map-title-live": "op_assert_map_title_live",
 	"assert-portal-hint": "op_assert_portal_hint",
 	"assert-near": "op_assert_near",
 	"assert-npc": "op_assert_npc",
@@ -246,6 +249,60 @@ func op_assert_map_name(step: Array, ctx: Object) -> String:
 	var got: String = ctx.main.hud_bar.map_name_text()
 	if not expected in got:
 		return "HUD 地图名没有『%s』：%s" % [expected, got]
+	return ""
+
+## Generated place names are narrative state in Scheme. Read the cache through
+## the bridge so the assertion covers the real value the read panel will use.
+func op_assert_map_title(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-map-title 需要地图 id 与期望地名"
+	var out: Variant = await Game.call_async("game:debug-map-title", [str(step[1])])
+	if not (out is Array and out.size() >= 2):
+		return "game:debug-map-title 没有返回"
+	var title := str(out[0])
+	var source := str(out[1])
+	var want := str(step[2])
+	ctx._current.text = "断言：%s 地名 = %s（%s）" % [str(step[1]), want, source]
+	# "*" checks the source only: a reload may prime a fresh generated name.
+	if want != "*" and title != want:
+		return "地名期望『%s』，实际『%s』" % [want, title]
+	if step.size() >= 4:
+		var want_source := str(step[3])
+		if want_source.begins_with("!"):
+			if source == want_source.substr(1):
+				return "地名来源不应为 %s" % source
+		elif source != want_source:
+			return "地名来源期望 %s，实际 %s" % [want_source, source]
+	return ""
+
+## Same contract as assert-prompt-contains but for the title generator: the
+## prompt must carry the author name and the theme, otherwise the model is
+## naming a map it knows nothing about.
+func op_assert_map_title_prompt(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-map-title-prompt 需要地图 id 与文本片段"
+	var prompt: Variant = await Game.call_async("game:debug-map-title-prompt", [str(step[1])])
+	if not (prompt is String):
+		return "没有取到地名 prompt"
+	var want := str(step[2])
+	ctx._current.text = "断言：地名 prompt 含「%s」" % want
+	if not prompt.contains(want):
+		return "地名 prompt 里没有「%s」\n%s" % [want, str(prompt)]
+	return ""
+
+## Real-model smoke: an unstubbed generated map must produce a non-empty name
+## from the local model. Never asserted word-for-word.
+func op_assert_map_title_live(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-map-title-live 需要地图 id"
+	var out: Variant = await Game.call_async("game:debug-gen-map-title", [str(step[1])])
+	if not (out is Array and out.size() >= 2):
+		return "game:debug-gen-map-title 没有返回"
+	var title := str(out[0])
+	var source := str(out[1])
+	ctx._current.text = "真模型题名：%s（%s）" % [title, source]
+	if title.is_empty() or source != "llm":
+		return "真模型地名生成失败：『%s』 source=%s" % [title, source]
 	return ""
 
 ## Procedural maps: the same map id must always yield the same layout, and

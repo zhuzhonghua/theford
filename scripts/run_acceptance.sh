@@ -19,7 +19,7 @@ LOGDIR="$(mktemp -d "${TMPDIR:-/tmp}/theford-acceptance.XXXXXX")"
 
 ALL_SCRIPTS=(
   audio bag-pickup combat consume container-panel container-persist craft craft-salve creature-body creature-level creatures equipment
-  axun-nails dialog-fit fell-tree flee forester-traces farshore game-over inventory-panel level oldford portal prompt quality quests
+  axun-nails dialog-fit fell-tree flee forester-traces farshore game-over inventory-panel level oldford map-text portal prompt quality quests
   read-sign reload-scene rumor save volume story story-chain ui-panels
 )
 
@@ -29,12 +29,12 @@ else
   SCRIPTS=("${ALL_SCRIPTS[@]}")
 fi
 
-# save.scm, story.scm and consume.scm all use the single user://save1.scm slot;
+# save.scm, story.scm, consume.scm and map-text.scm all use user://save1.scm;
 # running them concurrently makes them overwrite each other's save file.
 PARALLEL=()
 SERIAL=()
 for name in "${SCRIPTS[@]}"; do
-  if [ "$name" = "save" ] || [ "$name" = "story" ] || [ "$name" = "consume" ]; then
+  if [ "$name" = "save" ] || [ "$name" = "story" ] || [ "$name" = "consume" ] || [ "$name" = "map-text" ]; then
     SERIAL+=("$name")
   else
     PARALLEL+=("$name")

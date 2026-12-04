@@ -27,6 +27,7 @@
 (require "game.data.people")
 (require "game.data.catalog")
 (require "game.data.types")
+(require "game.map-text")
 
 (define *mg-tree-ids*
   '("tree-0" "tree-1" "tree-2" "tree-3" "tree-4" "tree-5"))
@@ -429,6 +430,11 @@
           props
           (table-ref m 'theme "forest"))))
 
-;; Bridge entry: ids arrive from GDScript as strings.
+;; Bridge entry: ids arrive from GDScript as strings. Generated maps may ask
+;; the model for their short place name here, while the map switch is still
+;; behind its cover. Reading a sign later is then a pure cache hit — E must
+;; open the narrator immediately, not wait for an inference.
 (define (game:map-layout id)
-  (mapgen-layout (if (symbol? id) id (string->symbol id))))
+  (let ((mid (if (symbol? id) id (string->symbol id))))
+    (map-title:for mid)
+    (mapgen-layout mid)))

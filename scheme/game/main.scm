@@ -51,6 +51,10 @@
 ;;   game:debug-tidy text          (llm.scm) deterministic one-line cleanup used by turns
 ;;   game:debug-rumor t topic   (talk.scm) what target would hear from the rumor channel
 ;;   game:debug-learn n t line  (talk.scm) seed learned cache at the current situation
+;;   game:debug-map-title id    (map-text.scm) cached generated place name + source
+;;   game:debug-set-map-title id title (map-text.scm) stub a place name for acceptance
+;;   game:debug-map-title-prompt id (map-text.scm) the prompt, without running the model
+;;   game:debug-gen-map-title id (map-text.scm) generate now, for a model smoke test
 ;;   game:save path host        (save.scm) write a `table`-DSL Scheme source save
 ;;   game:peek-save path        (save.scm) read the host slot without applying state
 ;;   game:load path             (save.scm) load that source, returns (ok status)
@@ -100,10 +104,12 @@
 (require "game.mapgen")
 (require "game.data.catalog")
 (require "game.data.dialogue")
+(require "game.data.map-text")
 (require "game.data.rumor")
 (require "game.data.quests")
 (require "game.time")
 (require "game.llm")
+(require "game.map-text")
 (require "game.npcs")
 (require "game.progress")
 (require "game.creature-level")
@@ -165,6 +171,7 @@
     "game.data.maps"
     "game.data.catalog"
     "game.data.dialogue"
+    "game.data.map-text"
     "game.data.rumor"
     "game.data.quests"
     "game.data.people"
@@ -194,6 +201,8 @@
   (progress:reset!)
   (reset-quest!)
   (reset-talk!)
+  ;; Place names belong to this boot's data set; reload forgets them.
+  (reset-map-text!)
   ;; Story facts depend on quest state and the clock, so reset after those;
   ;; a reload is a fresh boot and every beat becomes eligible again.
   (reset-story!)

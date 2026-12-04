@@ -25,6 +25,7 @@ const OPS := {
 	"walk-attack": "op_walk_attack",
 	"attack": "op_attack",
 	"click-bag-until-full": "op_click_bag_until_full",
+	"set-map-title": "op_set_map_title",
 	"mod-eval": "op_mod_eval",
 }
 
@@ -283,6 +284,18 @@ func op_click_bag_until_full(step: Array, ctx: Object) -> String:
 		await ctx.main.bag_ui.click_slot(type_id)
 		await ctx._pause(0.35)
 	return "点了 8 次仍未回满"
+
+## Seed a generated map's place name before walking there. The Scheme cache
+## entry is a high-tier stub, so the replay never depends on model wording.
+func op_set_map_title(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "set-map-title 需要地图 id 与地名"
+	var reply: Variant = await Game.call_async("game:debug-set-map-title",
+			[str(step[1]), str(step[2])])
+	if not (reply is Array and reply.size() >= 2):
+		return "game:debug-set-map-title 没有返回"
+	ctx._current.text = "注入地名：%s → %s" % [str(step[1]), str(step[2])]
+	return ""
 
 ## Dev-only capability probe: N constrained generations on the current model,
 ## printing parse/validation counts so 0.6B and 1.7B can be compared.

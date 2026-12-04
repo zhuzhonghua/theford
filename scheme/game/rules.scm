@@ -46,6 +46,7 @@
 (require "game.inventory")
 (require "game.progress")
 (require "game.data.types")
+(require "game.map-text")
 (require "game.time")
 (require "game.data.rules")
 (require "game.story")
@@ -528,7 +529,11 @@
     ;; narrator panel: authored prose now, optional model detail later. It
     ;; never enters rule dispatch or the dynamic-rule proposal path.
     (if (type-has-tag? ty "readable")
-        (list (list "read-request" (symbol->string target) (type-name ty)
+        ;; A readable fixture on a generated map carries its map id in the
+        ;; entity id ("oldford:sign"): use the remembered place name as the
+        ;; headline there. Author fixtures keep the authored type name.
+        (list (list "read-request" (symbol->string target)
+                    (map-text:host-title target (type-name ty))
                     (entity-read-text target)))
         (fire "impulse/handle"
               (make-roles target actor #f target)

@@ -60,6 +60,9 @@
       (music = "village")
       (scene = "procedural")
       (theme = "forest")
+      ;; Generated maps pick up their own short place name for sign headlines;
+      ;; the canonical `name` above never changes (HUD/map panel/quests use it).
+      (pcg-title = #t)
       (seed = 1337)
       (width = 28)
       (height = 20)
@@ -80,6 +83,7 @@
       (music = "village")
       (scene = "procedural")
       (theme = "meadow")
+      (pcg-title = #t)
       (seed = 2024)
       ;; Room to breathe: the border walls are 64x48 tree sprites, so a 24x16
       ;; clearing looked like a thicket. A bigger floor and fewer inner walls
@@ -114,6 +118,7 @@
       (music = "village")
       (scene = "procedural")
       (theme = "dock")
+      (pcg-title = #t)
       (seed = 4242)
       (width = 26)
       (height = 18)
@@ -148,6 +153,7 @@
       (music = "village")
       (scene = "procedural")
       (theme = "market")
+      (pcg-title = #t)
       (seed = 6112)
       (width = 30)
       (height = 20)

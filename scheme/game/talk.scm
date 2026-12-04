@@ -19,6 +19,7 @@
 (require "game.quest")
 (require "game.story")
 (require "game.entities")
+(require "game.map-text")
 
 ;; ---- topic menu per NPC, depending on its quest's state ---------------------
 ;; The quest giver's menu comes from the current stage's data (the accepted
@@ -156,7 +157,7 @@
 (define (game:read host)
   (let* ((id (if (symbol? host) host (string->symbol host)))
          (ty (entity-type id))
-         (name (type-name ty))
+         (name (map-text:host-title id (type-name ty)))
          (base (entity-read-text id))
          (key (read-key host)))
     (cond (*read-line-hook* (list base *read-line-hook* "stub"))
