@@ -39,7 +39,10 @@ const THEMES := {
 	},
 	"dock": {
 		"floor_source": 0, "floor_atlas": Vector2i(12, 15),
-		"tree_region": Rect2(0, 80, 64, 48), "tree_tint": Color(0.72, 0.83, 0.94, 1),
+		# Single dead bush, not the three-bush clump at (0,80): a border of
+		# clumps reads as three stacked wall layers, every other theme stays
+		# within two. 32px tall also keeps the wall two tiles high.
+		"tree_region": Rect2(64, 0, 32, 32), "tree_tint": Color(0.72, 0.83, 0.94, 1),
 	},
 	# Far-shore market: plank flooring like the old pier, but green trees in
 	# warm light so it reads as a lived-in bazaar, not an abandoned dock.
@@ -246,6 +249,7 @@ func _cell_center(x: int, y: int) -> Vector2:
 
 ## Pivot that puts a tree's trunk bottom on the cell centre: the frame is
 ## centred horizontally (so a 64-wide tree is not shifted right like a 48-wide
-## one) and lifted so the canopy stands above the cell.
+## one) and lifted by its own height, so a 32px wall frame stands two tiles
+## tall while the older 48px frames stay byte-identical.
 func _tree_pivot(region: Rect2) -> Vector2:
-	return Vector2(-region.size.x / 2.0, -48.0)
+	return Vector2(-region.size.x / 2.0, -region.size.y)

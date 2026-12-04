@@ -288,6 +288,23 @@ func op_assert_map_theme(step: Array, ctx: Object) -> String:
 	var cell: Vector2i = ctx.main.ground.get_cell_atlas_coords(Vector2i(1, 1))
 	if cell != atlas:
 		return "地板格期望 %s，实际 %s" % [str(atlas), str(cell)]
+	# Optional wall frame x y w h: keeps the border from growing back into a
+	# three-layer thicket (a frame taller than two 16px tiles is rejected).
+	if step.size() >= 9:
+		var want_frame := Rect2(float(step[5]), float(step[6]),
+				float(step[7]), float(step[8]))
+		var wall_tree: Sprite2D = null
+		if ctx.main.world != null:
+			for node in ctx.main.world.get_children():
+				if node is Sprite2D and str(node.name).begins_with("wall-tree-"):
+					wall_tree = node as Sprite2D
+					break
+		if wall_tree == null:
+			return "场景里没有墙树节点"
+		if wall_tree.region_rect != want_frame:
+			return "墙树帧期望 %s，实际 %s" % [str(want_frame), str(wall_tree.region_rect)]
+		if wall_tree.region_rect.size.y > 32.0:
+			return "墙树高 %dpx，超过两层（32px）" % int(wall_tree.region_rect.size.y)
 	return ""
 
 func op_assert_mod_check(step: Array, ctx: Object) -> String:

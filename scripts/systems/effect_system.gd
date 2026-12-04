@@ -239,9 +239,10 @@ func _transform_entity(eid: String, new_type: String) -> void:
 				sprite.region_enabled = true
 				sprite.region_rect = region
 				sprite.centered = false
-				# Same pivot rule as procedural_map_system: a theme frame can be
-				# wider than the authored 48px art, so centre on its own width.
-				sprite.offset = Vector2(-region.size.x / 2.0, -48)
+				# Same pivot rule as procedural_map_system: centre on the frame's
+				# own width and lift by its own height, so a short dock wall frame
+				# regrows at the same two-tile height instead of floating.
+				sprite.offset = Vector2(-region.size.x / 2.0, -region.size.y)
 				sprite.scale = Vector2.ONE
 				sprite.modulate = tint
 			_block_cell(node, cell)

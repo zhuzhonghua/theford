@@ -40,7 +40,9 @@
     (list "assert-map-name" "旧渡口")
     (list "assert-near" "gate-to-glade")
     (list "assert-map-layout" "oldford")
-    (list "assert-map-theme" "oldford" "dock" "12" "15")
+    ;; 第 6~9 个参数是墙树帧 x y w h：旧渡口用单棵枯树（32px，两层），
+    ;; 不是 (0,80) 那丛三层的灌木。
+    (list "assert-map-theme" "oldford" "dock" "12" "15" "64" "0" "32" "32")
 
     (list "note" "10:00 老渡工按日程站在 watcher；这张图的墙、木牌、矿石都由 seed 4242 生成" "2.4")
     (list "assert-npc" "ferryman" "watcher")
