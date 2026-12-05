@@ -104,6 +104,32 @@ func _on_bridge_ready(_llm: bool) -> void:
 	if is_open:
 		_refresh()
 
+## Keep the log readable once the side-quest pool grows: live jobs first, then
+## the one offer each giver can actually hand out, then finished jobs, then the
+## locked remainder of the pool. Within a group the authored data order stands.
+func _sorted_quests(rows: Variant) -> Array:
+	var buckets: Array = [[], [], [], []]
+	if not (rows is Array):
+		return []
+	for row in rows:
+		if not (row is Array and row.size() >= 5):
+			continue
+		var state := str(row[2])
+		var available: bool = row.size() >= 7 and bool(row[6])
+		var rank := 3
+		if state == "accepted":
+			rank = 0
+		elif available:
+			rank = 1
+		elif state == "completed":
+			rank = 2
+		buckets[rank].append(row)
+	var out: Array = []
+	for bucket in buckets:
+		for row in bucket:
+			out.append(row)
+	return out
+
 func _refresh() -> void:
 	if not is_open or _body == null:
 		return
@@ -118,7 +144,7 @@ func _refresh() -> void:
 	if not (quests is Array) or quests.is_empty():
 		_body.append_text("[color=#6b5238]还没有任务，去村里和村民聊聊。[/color]\n")
 		return
-	for row in quests:
+	for row in _sorted_quests(quests):
 		if not (row is Array and row.size() >= 5):
 			continue
 		var id := str(row[0])

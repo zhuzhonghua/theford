@@ -244,13 +244,34 @@ func press_button(which: String) -> bool:
 func _quest_lines(rows: Variant) -> String:
 	if not (rows is Array) or rows.is_empty():
 		return "• 暂无任务（在村里走走看看）"
-	var lines: Array[String] = []
-	var shown := 0
+	# With a pool of side quests most rows are still locked behind earlier jobs
+	# at the same NPC. Show live jobs first, then the one quest each giver can
+	# hand out now; only fill the remaining slots with the rest of the pool.
+	var live: Array = []
+	var offered: Array = []
+	var later: Array = []
 	for row in rows:
-		if not (row is Array) or row.size() < 5 or shown >= 4:
+		if not (row is Array) or row.size() < 5:
 			continue
 		var state := str(row[2])
-		var mark := "○" if state == "not-offered" else ("◆" if state == "accepted" else "✓")
+		if state == "completed":
+			continue
+		if state == "accepted":
+			live.append(row)
+		elif row.size() >= 7 and bool(row[6]):
+			offered.append(row)
+		else:
+			later.append(row)
+	var ordered: Array = []
+	ordered.append_array(live)
+	ordered.append_array(offered)
+	ordered.append_array(later)
+	var lines: Array[String] = []
+	for row in ordered:
+		if lines.size() >= 4:
+			break
+		var state := str(row[2])
+		var mark := "○" if state == "not-offered" else "◆"
 		var title := str(row[1])
 		var progress: Array = row[4] if row[4] is Array else []
 		var bits: Array[String] = []
@@ -259,8 +280,12 @@ func _quest_lines(rows: Variant) -> String:
 				bits.append("%s %s/%s" % [str(obj[0]), str(obj[1]), str(obj[2])])
 		lines.append("%s %s%s" % [mark, title,
 				"  ·  " + "  ".join(bits) if not bits.is_empty() else ""])
-		shown += 1
 	return "\n".join(lines)
+
+## Read-only text of the tracking box, used by acceptance to assert that a
+## live quest outranks the rest of the pool.
+func tracked_quest_text() -> String:
+	return _objective.text
 
 ## Wood box for the mini-map frame. Opaque on purpose: a translucent frame
 ## lets busy tiles show through and the dots stop reading against the world.

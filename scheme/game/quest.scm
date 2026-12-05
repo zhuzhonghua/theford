@@ -122,6 +122,14 @@
                (car ids)))
           (else (loop (cdr ids) done)))))
 
+;; A quest is "available" only when its giver would actually hand it out right
+;; now: the first live chain at that NPC. With a pool of side quests most rows
+;; are still locked behind earlier jobs, and the HUD / world map must not show
+;; them as askable. View-only; it never moves quest state.
+(define (quest-available? id)
+  (and (eq? (qstate-sym id) 'not-offered)
+       (eq? (quest-for-npc (qfield id 'giver 'nobody)) id)))
+
 ;; ---- quest text -------------------------------------------------------------
 
 ;; Interpolate {delivered} {carried} {need} against the stage's primary
@@ -337,9 +345,11 @@
 
 ;; (xp completions rows level xp-in-level xp-level-need power max-hp) where
 ;; each quest row is
-;;   (id title state description ((objective-text done need) ...) giver)
+;;   (id title state description ((objective-text done need) ...) giver available)
 ;; The trailing giver lets the world map resolve quest locations through the
-;; NPC schedule without changing any of the established row indexes.
+;; NPC schedule without changing any of the established row indexes. `available`
+;; is #t only for the one quest the giver can hand out now; presentation layers
+;; use it so a pool of side quests does not look like thirty open offers.
 ;; The growth fields come from progress.scm so the HUD and quest log never
 ;; re-derive the curve themselves.
 (define (objective-progress-row id obj-id)
@@ -365,7 +375,8 @@
                                   (symbol->string (qstate-sym id))
                                   (qtext id)
                                   (objective-rows id)
-                                  (symbol->string (table-ref def 'giver 'nobody)))
+                                  (symbol->string (table-ref def 'giver 'nobody))
+                                  (quest-available? id))
                             rows)))))
         (progress:level)
         (progress:xp-in-level)

@@ -137,6 +137,11 @@ func _update_markers() -> void:
 		var state := str(row[2])
 		if state != "not-offered" and state != "accepted":
 			continue
+		# A pool of side quests keeps most rows locked behind earlier jobs at
+		# the same giver; only the one that NPC can hand out now is an offer.
+		var available: bool = row.size() >= 7 and bool(row[6])
+		if state == "not-offered" and not available:
+			continue
 		var giver := str(row[5])
 		if not npc_maps.has(giver):
 			continue

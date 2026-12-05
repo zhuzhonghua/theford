@@ -8,6 +8,7 @@ const WALK_PAUSE := 0.4
 ## ctx is the runner, giving access to main / _current / _pause / helpers.
 const OPS := {
 	"key": "op_key",
+	"talk-to-npc": "op_talk_to_npc",
 	"topic": "op_topic",
 	"click-bag-item": "op_click_bag_item",
 	"press": "op_press",
@@ -50,6 +51,27 @@ func op_key(step: Array, ctx: Object) -> String:
 	await ctx.get_tree().create_timer(seconds).timeout
 	Input.action_release(action)
 	await ctx._pause(0.3)
+	return ""
+
+## Open a named villager's dialogue directly. E picks the closest villager or
+## fixture, and a wandering NPC can lose that contest to a nearby sign between
+## two steps of a human-paced replay. This op takes the same open_npc() path
+## the E handler uses, so the talk/quest behaviour is unchanged while the
+## target stays deterministic.
+func op_talk_to_npc(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "talk-to-npc 需要 NPC id"
+	var npc_id := str(step[1])
+	var npc: Node2D = ctx.main.npc_node(npc_id)
+	if npc == null or not npc.visible:
+		return "NPC 不存在或不可见：" + npc_id
+	ctx._current.text = "与 " + npc_id + " 对话"
+	ctx.main.dialog_ui.open_npc(npc)
+	# Same two quest-target pings the E handler sends: quest data may name the
+	# dialogue actor (npc:id) or the authored clue with the bare id.
+	Game.send("game:quest-target", [npc_id])
+	Game.send("game:quest-target", ["npc:" + npc_id])
+	await ctx._pause(ACTION_PAUSE)
 	return ""
 
 func op_topic(step: Array, ctx: Object) -> String:

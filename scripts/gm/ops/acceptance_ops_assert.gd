@@ -8,6 +8,9 @@ const WALK_PAUSE := 0.4
 ## ctx is the runner, giving access to main / _current / _pause / helpers.
 const OPS := {
 	"assert-quest": "op_assert_quest",
+	"assert-quest-count": "op_assert_quest_count",
+	"assert-quest-available": "op_assert_quest_available",
+	"assert-hud-quest": "op_assert_hud_quest",
 	"assert-quest-progress": "op_assert_quest_progress",
 	"assert-xp": "op_assert_xp",
 	"assert-level": "op_assert_level",
@@ -136,6 +139,42 @@ func op_assert_quest(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：任务 %s = %s" % [qid, want_state]
 	if have_state != want_state:
 		return "期望 %s，实际 %s" % [want_state, have_state]
+	return ""
+
+func op_assert_quest_count(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-quest-count 需要任务条数"
+	var want := int(step[1])
+	var qrows: Array = await ctx._quest_rows()
+	ctx._current.text = "断言：任务池 %d 条" % want
+	if qrows.size() != want:
+		return "期望 %d 条，实际 %d 条" % [want, qrows.size()]
+	return ""
+
+func op_assert_quest_available(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-quest-available 需要任务 id 与 0/1"
+	var qid := str(step[1])
+	var want := int(step[2]) == 1
+	var got := false
+	for row in await ctx._quest_rows():
+		if row is Array and row.size() >= 7 and str(row[0]) == qid:
+			got = bool(row[6])
+	ctx._current.text = "断言：%s 当前可接 = %s" % [qid, str(want)]
+	if got != want:
+		return "期望 %s，实际 %s" % [str(want), str(got)]
+	return ""
+
+func op_assert_hud_quest(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-hud-quest 需要文本片段"
+	if ctx.main.hud_bar == null:
+		return "HUD 任务追踪框不存在"
+	var needle := str(step[1])
+	var text: String = ctx.main.hud_bar.tracked_quest_text()
+	ctx._current.text = "断言：任务追踪含「%s」" % needle
+	if not needle in text:
+		return "任务追踪里没有「%s」：%s" % [needle, text]
 	return ""
 
 func op_assert_quest_progress(step: Array, ctx: Object) -> String:

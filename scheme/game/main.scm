@@ -78,7 +78,8 @@
 ;;   data/catalog.scm asset path mapping: characters, music, sfx, items
 ;;   data/dialogue.scm shared talk text: topic labels, utterances, prompt template
 ;;   data/rumor.scm    which line may be retold by which villager, and how
-;;   data/quests.scm  quest definitions: objectives + stages + rewards (two chains)
+;;   data/quests.scm  quest definitions: objectives + stages + rewards (plot chains)
+;;   data/quest-templates.scm  side-quest pool: one row per one-off job
 ;;   data/commissions.scm  notice-board pool: repeating daily jobs + rewards
 ;;   data/progress.scm  growth curve: xp threshold -> level / max hp / swing power
 ;;   data/creature-levels.scm  wild creature level curve + affix multipliers
@@ -187,6 +188,7 @@
     "game.data.map-text"
     "game.data.reactions"
     "game.data.rumor"
+    "game.data.quest-templates"
     "game.data.quests"
     "game.data.commissions"
     "game.data.people"

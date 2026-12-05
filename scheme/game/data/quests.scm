@@ -42,6 +42,7 @@
 
 (require "game.util")
 (require "game.data.dialogue")
+(require "game.data.quest-templates")
 
 
 ;; Topic menus are the same three shapes in every quest stage; one factory
@@ -50,9 +51,14 @@
 (define (topics-quest label) (append *default-topics* (list (cons 'quest label))))
 (define (topics-give label) (append *default-topics* (list (cons 'give label))))
 
-(define *quest-order* '(smith-ore apothecary-herbs clues ferry forester-traces axun-nails market-supply))
+(define *quest-order*
+  (append '(smith-ore apothecary-herbs clues ferry forester-traces axun-nails market-supply)
+          *side-quest-ids*))
 
-(define *quests*
+;; Plot-critical chains stay hand-written here. The pool rows in
+;; data/quest-templates.scm are expanded into the same shape below, so the
+;; engine, save slots and J log need one single quest table.
+(define *story-quests*
   (table
     (smith-ore
       (title = "老王的铁矿石")
@@ -567,3 +573,6 @@
                                            (type = "item/food/meat")
                                            (count = 1)))))
                     (complete = #t)))))))
+
+(define *quests*
+  (quest-pool:merge *story-quests* *side-quest-rows*))

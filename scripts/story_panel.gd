@@ -48,8 +48,10 @@ func open(title: String, lines: Array) -> void:
 		_queue.append(line)
 	_index = -1
 	_narration_source = ""
-	if not title.is_empty():
-		_title.text = title
+	# A `say` beat has no scene title. Hide the empty label instead of letting
+	# it reserve a blank line above the speaker — that gap reads as a bug.
+	_title.text = title
+	_title.visible = not title.is_empty()
 	Modals.push(self)
 	Game.send("game:story-pause", [true])
 	Audio.play("dialog-open")

@@ -15,6 +15,13 @@ func setup(main_node: Node) -> void:
 ## position whose own cell must be skipped: walking to an NPC cannot end on the
 ## NPC, who is a round obstacle for the player.
 func approach_point(target: Vector2, radius := 48.0, avoid := Vector2.INF) -> Variant:
+	var points := approach_points(target, radius, avoid)
+	return points[0] if not points.is_empty() else null
+
+## Every walkable cell centre within `radius` of `target`, nearest offsets first.
+## Callers that retry (e.g. an NPC temporarily boxed in) can walk to a different
+## candidate instead of failing on the first one.
+func approach_points(target: Vector2, radius := 48.0, avoid := Vector2.INF) -> Array:
 	var base := Vector2i(floori(target.x / TILE), floori(target.y / TILE))
 	var offsets: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(-1, 0),
 			Vector2i(1, 0), Vector2i(0, -1)]
@@ -24,6 +31,7 @@ func approach_point(target: Vector2, radius := 48.0, avoid := Vector2.INF) -> Va
 				if absi(dx) != r and absi(dy) != r:
 					continue
 				offsets.append(Vector2i(dx, dy))
+	var points: Array = []
 	for off in offsets:
 		var cell: Vector2i = base + off
 		if not main._astar.is_in_boundsv(cell) or main._astar.is_point_solid(cell):
@@ -34,8 +42,8 @@ func approach_point(target: Vector2, radius := 48.0, avoid := Vector2.INF) -> Va
 		if avoid.is_finite() and point.distance_to(avoid) <= 12.0:
 			continue
 		if point.distance_to(target) <= radius:
-			return point
-	return null
+			points.append(point)
+	return points
 
 func _is_portal_cell(cell: Vector2i) -> bool:
 	for pid in main._portals.keys():
@@ -58,6 +66,17 @@ func walk_player_to(goal: Vector2, timeout := 10.0) -> bool:
 		if not await main.player.walk_to(waypoint, timeout):
 			return false
 	return main.player.position.distance_to(goal) <= 2.0
+
+## Functional-test walker: reach `goal`, but if the exact tile is blocked or
+## unreachable, try adjacent walkable cells the way a player steps around an
+## obstacle. Prefers the exact goal, so normal steps still land where expected.
+func walk_near(goal: Vector2, timeout := 10.0) -> bool:
+	if await walk_player_to(goal, timeout):
+		return true
+	for point in approach_points(goal, 64.0):
+		if await walk_player_to(point, timeout):
+			return true
+	return false
 
 func _cell_center(cell: Vector2i) -> Vector2:
 	return Vector2(cell.x * TILE + TILE * 0.5, cell.y * TILE + TILE * 0.5)

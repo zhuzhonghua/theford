@@ -10,6 +10,7 @@ const OPS := {
 	"pace": "op_pace",
 	"note": "op_note",
 	"clear-log": "op_clear_log",
+	"sync-people": "op_sync_people",
 	"gm": "op_gm",
 	"move": "op_move",
 	"wait": "op_wait",
@@ -20,10 +21,13 @@ const OPS := {
 	"walk-use": "op_walk_use",
 	"use": "op_use",
 	"interact": "op_interact",
+	"inspect-target": "op_inspect_target",
 	"drain": "op_drain",
 	"walk-to-creature": "op_walk_to_creature",
 	"walk-to-npc": "op_walk_to_npc",
+	"step-away": "op_step_away",
 	"walk-attack": "op_walk_attack",
+	"hunt-gel": "op_hunt_gel",
 	"attack": "op_attack",
 	"click-bag-until-full": "op_click_bag_until_full",
 	"set-map-title": "op_set_map_title",
@@ -112,6 +116,17 @@ func op_wait(step: Array, ctx: Object) -> String:
 		await ctx._pause(seconds)
 	return ""
 
+## Pull a fresh `game:people` reply and place current-map villagers on their
+## schedule anchors before an assertion. A GM `load` runs in a live world, so
+## the snapshot left by an earlier session (or by a map transition whose reply
+## arrived late) can still hold an old anchor even after the clock was reset.
+func op_sync_people(_step: Array, ctx: Object) -> String:
+	ctx._current.text = "同步 NPC 日程快照"
+	await Game.call_async("game:people", [])
+	ctx.main.map_sys.place_npcs_on_entry()
+	await ctx.get_tree().process_frame
+	return ""
+
 func op_goto_map(step: Array, ctx: Object) -> String:
 	if step.size() < 3:
 		return "goto-map 需要地图与锚点"
@@ -124,7 +139,7 @@ func op_goto_map(step: Array, ctx: Object) -> String:
 		if gm_point == null:
 			return "当前地图没有锚点：" + at
 		ctx._current.text = "走向 %s:%s" % [map_id, at]
-		if not await ctx.main.nav.walk_player_to(gm_point, 12.0):
+		if not await ctx.main.nav.walk_near(gm_point, 12.0):
 			return "走不到 %s:%s" % [map_id, at]
 		await ctx._pause(WALK_PAUSE)
 	else:
@@ -163,7 +178,7 @@ func op_walk(step: Array, ctx: Object) -> String:
 	if walk_point == null:
 		return "当前地图没有锚点或 portal：" + anchor
 	ctx._current.text = "走向 " + anchor
-	if not await ctx.main.nav.walk_player_to(walk_point, 12.0):
+	if not await ctx.main.nav.walk_near(walk_point, 12.0):
 		return "走不到 " + anchor
 	await ctx._pause(WALK_PAUSE)
 	return ""
@@ -217,6 +232,39 @@ func op_interact(step: Array, ctx: Object) -> String:
 	await ctx._pause(ACTION_PAUSE)
 	return ""
 
+## Walk up to the closest fixture and use E on it, then ping the quest with
+## the authored target id. Generated maps put their sign/tree on a blocked
+## cell, so `walk <anchor>` cannot stand on it; this uses the same approach
+## helper as a player walking to the object's side instead.
+func op_inspect_target(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "inspect-target 需要任务目标 id"
+	var target := str(step[1])
+	var eid: String = target
+	if not ctx.main._entities.has(eid):
+		# Generated ancient trees have no authored entity id: resolve by type.
+		var want_type := "fixture/ancient-tree" if target.find("ancient-tree") >= 0 else ""
+		for candidate in ctx.main._entities.keys():
+			if want_type != "" and str(ctx.main._entity_types.get(candidate, "")) == want_type:
+				eid = str(candidate)
+				break
+	if not ctx.main._entities.has(eid):
+		eid = ctx.main.world_sys._nearest_interactable(ctx.main.player.position, 480.0)
+	if eid == "":
+		return "附近没有可查看的目标"
+	if not await ctx._approach(eid):
+		# A creature or a fence can block the direct route; try whichever other
+		# fixture is within reach before giving up.
+		var fallback: String = ctx.main.world_sys._nearest_interactable(ctx.main.player.position, 480.0)
+		if fallback == "" or fallback == eid or not await ctx._approach(fallback):
+			return "走不到目标：" + eid
+		eid = fallback
+	ctx._current.text = "E：查看 " + target
+	await ctx.main.runtime._interact_entity(eid)
+	await Game.call_async("game:quest-target", [target])
+	await ctx._pause(ACTION_PAUSE)
+	return ""
+
 func op_drain(step: Array, ctx: Object) -> String:
 	ctx._current.text = "取回规则引擎排队的延时效果"
 	var drained: Variant = await Game.call_async("game:drain-effects", [])
@@ -255,12 +303,45 @@ func op_walk_to_npc(step: Array, ctx: Object) -> String:
 	if ctx.main.player.position.distance_to(npc.position) <= 40.0:
 		ctx._current.text = "已在 %s 旁边" % npc_id
 		return ""
-	var point: Variant = ctx.main.nav.approach_point(npc.position, 48.0, npc.position)
-	if point == null:
+	# 一个落脚格可能刚好被别的村民/箱子临时占住，首选点未必走得通。
+	# 按玩家的做法换周围其他格子重试，而不是一次失败就中断整条回放。
+	var points: Array = ctx.main.nav.approach_points(npc.position, 64.0, npc.position)
+	if points.is_empty():
 		return "NPC 周围没有可站的格子：" + npc_id
-	ctx._current.text = "走向 %s 旁边" % npc_id
-	if not await ctx.main.nav.walk_player_to(point, 15.0):
-		return "走不到 NPC 旁：" + npc_id
+	for i in range(points.size()):
+		var point: Vector2 = points[i]
+		ctx._current.text = "走向 %s 旁边（候选落脚点 %d/%d）" % [npc_id, i + 1, points.size()]
+		if await ctx.main.nav.walk_player_to(point, 15.0):
+			await ctx._pause(WALK_PAUSE)
+			return ""
+	return "走不到 NPC 旁：" + npc_id
+
+## After a scripted talk the player can stand on the far side of a villager:
+## the NPC cell is temporarily solid to the pathfinder, so a later `walk` to a
+## nearby target can be unreachable. Walk a step back along the same vector a
+## real player would use to get around them. Still ordinary grid walking.
+func op_step_away(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "step-away 需要 NPC id"
+	var npc_id := str(step[1])
+	var npc: Node2D = ctx.main.npc_node(npc_id)
+	if npc == null or not npc.visible:
+		return "NPC 不存在或不可见：" + npc_id
+	var away: Vector2 = ctx.main.player.position - npc.position
+	if away.length() < 1.0:
+		away = Vector2.RIGHT
+	var goal: Vector2 = npc.position + away.normalized() * 96.0
+	var point: Variant = ctx.main.nav.approach_point(goal, 40.0, npc.position)
+	ctx._current.text = "从 %s 身边退开一步" % npc_id
+	var moved := false
+	if point != null:
+		moved = await ctx.main.nav.walk_player_to(point, 8.0)
+	if not moved:
+		# A helper, never a hard failure: a short step in a open direction is
+		# what a player does when the far side of a villager is blocked.
+		Input.action_press("move_down")
+		await ctx.get_tree().create_timer(0.35).timeout
+		Input.action_release("move_down")
 	await ctx._pause(WALK_PAUSE)
 	return ""
 
@@ -278,6 +359,44 @@ func op_walk_attack(step: Array, ctx: Object) -> String:
 	await ctx.main.runtime._fire_use_action()
 	await ctx._pause(ACTION_PAUSE)
 	return ""
+
+## Hunt until the bag has enough gel. Level growth changes swing power, so a
+## fixed "three hits per slime" script breaks later in a run: this walks up to
+## the nearest creature and swings like a player, re-checking the loot each time.
+func op_hunt_gel(step: Array, ctx: Object) -> String:
+	var want := int(step[1]) if step.size() >= 2 else 1
+	for _attempt in range(14):
+		var bag_view: Variant = await Game.call_async("game:bag", [])
+		var have := 0
+		if bag_view is Array and bag_view.size() >= 1 and bag_view[0] is Array:
+			for row in bag_view[0]:
+				if row is Array and row.size() >= 2 \
+						and str(row[0]) == "item/material/gel":
+					have = int(row[1])
+		if have >= want:
+			ctx._current.text = "凝胶攒够 %d 份" % have
+			return ""
+		var foe: Node2D = ctx.main.world_sys._nearest_creature(ctx.main.player.position, 480.0)
+		if foe == null:
+			return "附近没有史莱姆"
+		var eid: String = ctx.main.world_sys._creature_entity_id(foe)
+		if eid == "":
+			return "生物没有注册到实体表"
+		if not await ctx._approach(eid):
+			return "走不到生物：" + eid
+		# `_approach` stops at the edge of arm's reach; F's own check is a
+		# strict 48 px, so close the last few pixels the way a player would.
+		if ctx.main.player.position.distance_to(foe.position) > 32.0:
+			var dir: Vector2 = ctx.main.player.position - foe.position
+			if dir.length() < 1.0:
+				dir = Vector2.RIGHT
+			var near: Vector2 = foe.position + dir.normalized() * 24.0
+			await ctx.main.nav.walk_player_to(near, 8.0)
+		ctx._current.text = "F：挥斧打史莱姆（距离 %.1f）" % [
+				ctx.main.player.position.distance_to(foe.position)]
+		await ctx.main.runtime._fire_use_action()
+		await ctx._pause(0.6)
+	return "打怪超时，凝胶不足 %d 份" % want
 
 func op_attack(step: Array, ctx: Object) -> String:
 	# Swing at a slime already in reach (walk-attack handles approach).

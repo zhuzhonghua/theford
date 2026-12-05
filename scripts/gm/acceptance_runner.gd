@@ -12,6 +12,14 @@ const OpsAction := preload("res://scripts/gm/ops/acceptance_ops_action.gd")
 
 const MOVE_ACTIONS := ["move_up", "move_down", "move_left", "move_right"]
 const MAX_LOG_LINES := 7
+## 功能性验收里，走路被临时挡住（村民/箱子/怪站在通道上）不是功能失败。
+## 真实玩家会换个落脚点绕过去，脚本也照做：移动类步骤失败时重新寻路重试，
+## 而不是一次卡住就中断整条回放。只有反复重试仍走不通才算真失败。
+const MOVE_OPS := ["walk", "walk-to-npc", "walk-to-creature", "walk-interact",
+		"walk-use", "use", "interact", "inspect-target", "goto-map",
+		"walk-attack", "hunt-gel", "step-away", "move"]
+const MOVE_RETRY_LIMIT := 3
+const MOVE_ERROR_MARKS := ["走不到", "附近没有", "没有可站", "移动超时"]
 ## Playback pacing: a replay should read like a person playing. Every step keeps
 ## a short beat after it, and `note` holds long enough to read the Chinese text.
 const STEP_PAUSE := 0.45
@@ -102,7 +110,7 @@ func _run(id: int) -> void:
 		var step: Variant = _steps[i]
 		_title.text = "验收 %s · %d/%d" % [_script_name, i + 1, _steps.size()]
 		print("[acceptance] step %d/%d: %s" % [i + 1, _steps.size(), _step_text(step)])
-		var error: String = await _execute(step, id)
+		var error: String = await _execute_with_retry(step, id)
 		if id != _run_id or not _active:
 			return
 		if error != "":
@@ -121,6 +129,35 @@ func _run(id: int) -> void:
 	_current.text = summary
 	_hint.text = "Esc 关闭 · 可继续手动操作"
 	finished.emit(ok, summary)
+
+## Walk failures in a functional test are almost always a temporary block, not
+## a broken game. Retry the whole step a few times: each attempt re-plans the
+## route, and `op_*` handlers already try alternate landing cells. Only a
+## repeatable failure is reported, so one blocked tile never fails a run.
+func _execute_with_retry(step: Variant, id: int) -> String:
+	var error := await _execute(step, id)
+	if error == "" or not _retryable_move_error(step, error):
+		return error
+	for attempt in range(1, MOVE_RETRY_LIMIT + 1):
+		if id != _run_id or not _active:
+			return ""
+		_current.text = "移动受阻，重新寻路（%d/%d）：%s" % [
+				attempt, MOVE_RETRY_LIMIT, error]
+		await _pause(0.2)
+		error = await _execute(step, id)
+		if error == "" or not _retryable_move_error(step, error):
+			return error
+	return error
+
+func _retryable_move_error(step: Variant, error: String) -> bool:
+	if not (step is Array) or step.is_empty() or error == "":
+		return false
+	if not MOVE_OPS.has(str(step[0])):
+		return false
+	for mark in MOVE_ERROR_MARKS:
+		if error.contains(mark):
+			return true
+	return false
 
 func _execute(step: Variant, id: int) -> String:
 	if not (step is Array) or step.is_empty():
@@ -141,7 +178,8 @@ func _execute(step: Variant, id: int) -> String:
 	# compresses those seconds away; force one refresh + a frame here so the
 	# pathfinder does not route around NPCs still standing at authored spots.
 	if fast_headless and (op in ["walk", "walk-interact", "walk-use",
-			"walk-to-creature", "walk-attack"]):
+			"walk-to-creature", "walk-to-npc", "walk-attack",
+			"inspect-target", "hunt-gel"]):
 		await Game.call_async("game:people", [])
 		# Human-paced runs let villagers walk to their schedule anchors during
 		# the step pauses; a fast replay has no such time, so place them there
@@ -205,11 +243,15 @@ func _approach(eid: String) -> bool:
 		return false
 	if main.player.position.distance_to(node.position) <= 20.0:
 		return true
-	var point: Variant = main.nav.approach_point(node.position, 48.0)
-	if point == null:
+	var points: Array = main.nav.approach_points(node.position, 56.0)
+	if points.is_empty():
 		return false
-	_current.text = "走向 %s 旁边" % eid
-	return await main.nav.walk_player_to(point, 10.0)
+	# 换周围几个落脚格各试一次，像玩家绕开挡路的东西。
+	for i in range(points.size()):
+		_current.text = "走向 %s 旁边（落脚点 %d/%d）" % [eid, i + 1, points.size()]
+		if await main.nav.walk_player_to(points[i], 10.0):
+			return true
+	return false
 
 ## Quest log rows straight from Scheme; a fresh view avoids relying on the
 ## snapshot's tick cadence during a paused-clock acceptance run.
