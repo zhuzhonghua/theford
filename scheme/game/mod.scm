@@ -151,13 +151,13 @@
 
 ;; ---- open-leaf check --------------------------------------------------------
 ;;
-;; openworld places a learned patch at a type's open leaf in its rule tree: it
-;; may never redefine a behaviour the authored rules already answer exactly.
-;; Our rule engine has no literal tree, so the equivalent guard checks the
-;; authored *rule-data*: a patch whose (kind, host-type) pair is already
-;; answered by an authored rule with the SAME kind and SAME host type is
-;; rejected. Broader authored rules (a parent type, or a shallower `act` kind)
-;; do not claim this leaf — learning there is still allowed.
+;; A learned patch sits at a type's open leaf in the rule tree: it may never
+;; redefine a behaviour the authored rules already answer exactly. Our rule
+;; engine has no literal tree, so the equivalent guard checks the authored
+;; *rule-data*: a patch whose (kind, host-type) pair is already answered by an
+;; authored rule with the SAME kind and SAME host type is rejected. Broader
+;; authored rules (a parent type, or a shallower `act` kind) do not claim this
+;; leaf — learning there is still allowed.
 
 (define (mod:leaf-claimed? kind host)
   (let loop ((rows (hash-table->alist *rule-data*)))
@@ -201,12 +201,13 @@
 
 ;; ---- sandbox replay ---------------------------------------------------------
 ;;
-;; openworld validates a patch by replaying its triggering event in an isolated
-;; engine, including 12 back-to-back replays to catch endless yields. Our rules
-;; engine mutates a handful of globals; the sandbox backs them up, installs the
-;; candidate patch alone, replays the event N times with no time passing, counts
-;; productive effects (spawn / hit) and restores everything. A rule that keeps
-;; producing on later replays is rejected — one E press may not mine forever.
+;; A patch is validated by replaying its triggering event in an isolated
+;; engine state, including 12 back-to-back replays to catch endless yields. Our
+;; rules engine mutates a handful of globals; the sandbox backs them up,
+;; installs the candidate patch alone, replays the event N times with no time
+;; passing, counts productive effects (spawn / hit) and restores everything. A
+;; rule that keeps producing on later replays is rejected — one E press may not
+;; mine forever.
 
 (define (mod:productive? e)
   (and (pair? e)
