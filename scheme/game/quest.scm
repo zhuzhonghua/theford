@@ -337,7 +337,9 @@
 
 ;; (xp completions rows level xp-in-level xp-level-need power max-hp) where
 ;; each quest row is
-;;   (id title state description ((objective-text done need) ...))
+;;   (id title state description ((objective-text done need) ...) giver)
+;; The trailing giver lets the world map resolve quest locations through the
+;; NPC schedule without changing any of the established row indexes.
 ;; The growth fields come from progress.scm so the HUD and quest log never
 ;; re-derive the curve themselves.
 (define (objective-progress-row id obj-id)
@@ -362,7 +364,8 @@
                                   (table-ref def 'title "")
                                   (symbol->string (qstate-sym id))
                                   (qtext id)
-                                  (objective-rows id))
+                                  (objective-rows id)
+                                  (symbol->string (table-ref def 'giver 'nobody)))
                             rows)))))
         (progress:level)
         (progress:xp-in-level)

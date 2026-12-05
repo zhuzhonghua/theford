@@ -23,7 +23,6 @@ var _objective: Label
 var _objective_scroll: ScrollContainer
 var _objective_folded := false
 var _vitals: Label
-var _xp_bar: ProgressBar      # thin bar under the vitals: xp inside the level
 var _xp_toast: Label          # "+40 经验" floating over the vitals
 var _lv_banner: PanelContainer  # the level-up payoff card
 var _lv_title: Label
@@ -221,12 +220,6 @@ func refresh() -> void:
 	_vitals.text = "Lv.%d  ♥ %d/%d  %s  %s" % [
 			level, int(s.get("hp", 10)), int(s.get("max_hp", 10)),
 			xp_text, str(s.get("held", "空手"))]
-	# The bar fills as xp is earned; hidden at the top of the curve.
-	if _xp_bar != null:
-		_xp_bar.visible = xp_need > 0
-		if xp_need > 0:
-			_xp_bar.max_value = xp_need
-			_xp_bar.value = clampi(int(s.get("xp_in_level", 0)), 0, xp_need)
 	if _mini != null:
 		_mini.refresh()
 
@@ -269,11 +262,11 @@ func _quest_lines(rows: Variant) -> String:
 		shown += 1
 	return "\n".join(lines)
 
-## Wood box for the mini-map frame. Translucent so the world (and a speech
-## bubble behind the HUD) stays visible; the map dots still read on top.
+## Wood box for the mini-map frame. Opaque on purpose: a translucent frame
+## lets busy tiles show through and the dots stop reading against the world.
 func opaque_wood_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.78, 0.53, 0.28, 0.60)
+	sb.bg_color = Color(0.78, 0.53, 0.28, 1.0)
 	sb.border_color = U.FRAME
 	sb.set_border_width_all(3)
 	sb.content_margin_left = 4
@@ -289,9 +282,11 @@ func _toggle_objective() -> void:
 	_objective_scroll.custom_minimum_size.y = 26 if _objective_folded else 96
 	_objective_scroll.visible = not _objective_folded
 
+## Bottom hint / quest tracking / level-up card backing. Water, roads and
+## tree shadows must never print through the text on a busy map.
 func dark_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.13, 0.10, 0.55)
+	sb.bg_color = Color(0.16, 0.13, 0.10, 0.97)
 	sb.border_color = U.GOLD
 	sb.set_border_width_all(2)
 	sb.content_margin_left = 6
@@ -309,7 +304,7 @@ func _build() -> void:
 	# Top-left: current map name above the mini-map. Doors change the whole
 	# scene, so a permanent place name is the cheapest cure for "where am I?".
 	var map_box := PanelContainer.new()
-	map_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
+	map_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1.0)))
 	map_box.anchor_left = 0.0; map_box.anchor_top = 0.0
 	map_box.anchor_right = 0.0; map_box.anchor_bottom = 0.0
 	map_box.offset_left = 12; map_box.offset_top = 12
@@ -317,6 +312,7 @@ func _build() -> void:
 	map_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(map_box)
 	_map_name = U.label(_font, "📍 …", 15, U.PAPER_LIGHT)
+	_map_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	map_box.add_child(_map_name)
 
 	# Top-left: mini-map (clickable).
@@ -346,7 +342,7 @@ func _build() -> void:
 	# event in the world, so it deserves its own visible moment instead of
 	# being buried in the message stack.
 	_learned = PanelContainer.new()
-	_learned.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
+	_learned.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1.0)))
 	_learned.anchor_left = 0.5; _learned.anchor_top = 0.0
 	_learned.anchor_right = 0.5; _learned.anchor_bottom = 0.0
 	_learned.offset_left = -190; _learned.offset_top = 12
@@ -358,7 +354,7 @@ func _build() -> void:
 	root.add_child(_learned)
 
 	var clock_box := PanelContainer.new()
-	clock_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
+	clock_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1.0)))
 	right.add_child(clock_box)
 	_clock = U.label(_font, "", 15)
 	clock_box.add_child(_clock)
@@ -411,26 +407,10 @@ func _build() -> void:
 	_hint = U.label(_font, "", 13, U.PAPER_LIGHT)
 	hint_box.add_child(_hint)
 	var vitals_box := PanelContainer.new()
-	vitals_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
+	vitals_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1.0)))
 	bottom.add_child(vitals_box)
 	_vitals = U.label(_font, "", 15)
 	vitals_box.add_child(_vitals)
-
-	# A thin bar under the numbers: "40 / 60" is readable, a filling bar is
-	# felt. It only appears while a next level exists.
-	_xp_bar = ProgressBar.new()
-	_xp_bar.custom_minimum_size = Vector2(0, 7)
-	_xp_bar.show_percentage = false
-	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var xp_bg := StyleBoxFlat.new()
-	xp_bg.bg_color = Color(0.13, 0.10, 0.07, 0.92)
-	xp_bg.border_color = U.GOLD
-	xp_bg.set_border_width_all(1)
-	_xp_bar.add_theme_stylebox_override("background", xp_bg)
-	var xp_fill := StyleBoxFlat.new()
-	xp_fill.bg_color = U.GOLD
-	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
-	bottom.add_child(_xp_bar)
 
 	# "+40 经验": the gain itself deserves a moment, not just a changed number.
 	_xp_toast = U.label(_font, "", 17, U.PAPER_LIGHT)

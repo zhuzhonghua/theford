@@ -267,6 +267,55 @@
         (cons 'portals (map (lambda (p) (table-ref p 'label))
                             (map-portals *current-map*)))))
 
+;; ---- world overview ---------------------------------------------------------
+
+;; One row per map and one undeduplicated-looking line per actual connection:
+;; reciprocal portal declarations collapse into a single undirected edge. The
+;; gate predicate is read-only; viewing the map never opens a door or sets facts.
+(define (world-map-portal-locked? p)
+  (let ((gate (table-ref p 'when-fact #f)))
+    (if (and gate *portal-gate*)
+        (not (*portal-gate* gate))
+        #f)))
+
+(define (world-map-reverse-locked? from to)
+  (let loop ((ps (map-portals to)))
+    (cond ((null? ps) #f)
+          ((and (eq? (table-ref (car ps) 'to) from)
+                (world-map-portal-locked? (car ps))) #t)
+          (else (loop (cdr ps))))))
+
+(define (world-map-edges)
+  (let loop ((entries (hash-table->alist *maps*)) (seen '()) (rows '()))
+    (if (null? entries)
+        (reverse rows)
+        (let ((from (caar entries)))
+          (let portals ((ps (map-portals from)) (seen seen) (rows rows))
+            (if (null? ps)
+                (loop (cdr entries) seen rows)
+                (let* ((p (car ps))
+                       (to (table-ref p 'to))
+                       (forward (list from to))
+                       (backward (list to from)))
+                  (if (or (member forward seen) (member backward seen))
+                      (portals (cdr ps) seen rows)
+                      (portals (cdr ps) (cons forward seen)
+                        (cons (list (symbol->string from)
+                                    (symbol->string to)
+                                    (or (world-map-portal-locked? p)
+                                        (world-map-reverse-locked? from to)))
+                              rows))))))))))
+
+;; (current ((id name) ...) ((from to locked?) ...)). Map order is data order;
+;; Godot derives the schematic layout and owns every displayed coordinate.
+(define (game:world-map)
+  (list (symbol->string *current-map*)
+        (map (lambda (entry)
+               (list (symbol->string (car entry))
+                     (table-ref (cdr entry) 'name "")))
+             (hash-table->alist *maps*))
+        (world-map-edges)))
+
 ;; ---- save slots -------------------------------------------------------------
 (register-save-slot! 'map (lambda () *current-map*)
   (lambda (v) (set! *current-map* v)) 'village)

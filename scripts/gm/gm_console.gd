@@ -41,6 +41,7 @@ const SCRIPT_NOTES := {
 	"inventory-panel": "I 面板网格；面板开着时 give 即时刷新",
 	"level": "经验 → 等级 → 生命上限/挥击，跨级回满；58 步",
 	"map-text": "生成图短地名：按 seed/主题题名、tier 缓存、存档往返；43 步",
+	"world-map": "村庄群总图：连通边、锁门、当前位置与任务落点；真实过门并接任务；52 步",
 	"mod-data-driven": "临时加 host，语法与提议 Prompt 跟着变",
 	"mod_debug": "规则补丁调试模块（辅助文件，不是独立验收脚本）",
 	"mod-effects": "log/vfx、transform、spawn 三类效果一条流程走完",
@@ -86,7 +87,7 @@ const SCRIPT_NOTES := {
 const SCRIPT_GROUPS: Array = [
 	{"name": "场景 / 移动 / 生成图", "ids": ["portal", "procedural", "procedural-entities",
 		"procedural-npcs", "procedural-streaming", "oldford", "farshore", "read-sign",
-		"reload-scene", "map-text"]},
+		"reload-scene", "map-text", "world-map"]},
 	{"name": "背包 / 容器 / 装备 / 打造", "ids": ["bag-pickup", "inventory-panel",
 		"container-panel", "container-persist", "equipment", "consume", "craft",
 		"craft-salve", "fell-tree"]},

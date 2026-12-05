@@ -27,6 +27,7 @@ const OPS := {
 	"delete-save": "op_delete_save",
 	"read-stub": "op_read_stub",
 	"narrate-stub": "op_narrate_stub",
+	"map-view": "op_map_view",
 	"react-stub": "op_react_stub",
 }
 
@@ -174,6 +175,20 @@ func op_commission(step: Array, ctx: Object) -> String:
 	else:
 		return "commission 的动作只能是 accept|claim|drop"
 	await ctx._pause(0.5)
+	return ""
+
+func op_map_view(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "map-view 需要 world|local"
+	if ctx.main.map_panel == null or not ctx.main.map_panel.is_open:
+		return "地图面板没有打开"
+	var view := str(step[1])
+	if view != "world" and view != "local":
+		return "map-view 只能是 world|local"
+	ctx._current.text = "地图切换：" + view
+	# The tab buttons call this same method; there is no acceptance-only view.
+	ctx.main.map_panel.set_view(view)
+	await ctx._pause(0.2)
 	return ""
 
 func op_read_stub(step: Array, ctx: Object) -> String:

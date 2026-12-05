@@ -54,7 +54,7 @@ var snapshot := {
 	"xp_level_need": 0,  # xp the whole current level needs (0 at the top)
 	"attack_power": 0,   # level's swing bonus on top of the tool's power
 	"quest_completions": 0,  # increments on a quest completion, drives the jingle
-	"quests": [],       # [[id, title, state, text, [[objective, done, need], ...]], ...]
+	"quests": [],       # [[id, title, state, text, [[objective, done, need], ...], giver], ...]
 	"day": 1,
 	"hour": 8,
 	"minute": 0,

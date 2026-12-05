@@ -339,6 +339,12 @@ func minimap_data() -> Dictionary:
 		"npcs": npc_visual_rows(),
 		"portals": _portals.values(),
 		"player": player.position if is_instance_valid(player) else Vector2.ZERO,
+		# The mini-map frames the whole map instead of guessing from the dots:
+		# without the real extents, a small indoor/generated map is drawn with
+		# its content pinned to the top-left corner of the widget.
+		"map_w": map_w,
+		"map_h": map_h,
+		"tile": TILE,
 	}
 
 func npc_visual_rows() -> Array:

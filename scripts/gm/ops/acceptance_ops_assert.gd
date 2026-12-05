@@ -78,6 +78,7 @@ const OPS := {
 	"assert-gm-catalog": "op_assert_gm_catalog",
 	"assert-log-panel-text": "op_assert_log_panel_text",
 	"assert-map-panel-items": "op_assert_map_panel_items",
+	"assert-world-map": "op_assert_world_map",
 	"assert-story-fact-absent": "op_assert_story_fact_absent",
 	"assert-story-beat": "op_assert_story_beat",
 	"assert-story-panel": "op_assert_story_panel",
@@ -1421,6 +1422,58 @@ func op_assert_map_panel_items(step: Array, ctx: Object) -> String:
 	if count_map < need_map:
 		return "地图标记不足：%d < %d" % [count_map, need_map]
 	return ""
+
+func op_assert_world_map(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-world-map 需要检查项与期望值"
+	if ctx.main.map_panel == null or not ctx.main.map_panel.is_open:
+		return "地图面板没有打开"
+	var panel: CanvasLayer = ctx.main.map_panel
+	var canvas: Control = panel.overview()
+	var kind := str(step[1])
+	var want := str(step[2])
+	ctx._current.text = "断言：村庄群 %s = %s" % [kind, want]
+	if kind == "view":
+		var have_view: String = panel.current_view()
+		return "" if have_view == want else "视图期望 %s，实际 %s" % [want, have_view]
+	var last_actual := ""
+	for _attempt in range(30):
+		if not canvas.is_loaded():
+			await ctx.get_tree().create_timer(0.05).timeout
+			continue
+		var matched := false
+		var actual := ""
+		match kind:
+			"nodes":
+				actual = str(canvas.node_count())
+				matched = int(actual) == int(want)
+			"edges":
+				actual = str(canvas.edge_count())
+				matched = int(actual) == int(want)
+			"drawn":
+				actual = str(canvas.drawn_node_count())
+				matched = int(actual) == int(want)
+			"current":
+				actual = "yes" if canvas.is_current(want) else "no"
+				matched = canvas.node_count() > 0 and canvas.is_current(want)
+			"edge":
+				if step.size() < 5:
+					return "assert-world-map edge 需要 from、to、locked|open"
+				actual = canvas.edge_status(want, str(step[3]))
+				matched = actual == str(step[4])
+			"quest":
+				if step.size() < 5:
+					return "assert-world-map quest 需要 map、quest id、状态"
+				actual = canvas.quest_state_at(want, str(step[3]))
+				matched = actual == str(step[4])
+			_:
+				return "未知世界地图检查项：" + kind
+		if matched:
+			return ""
+		last_actual = actual
+		await ctx.get_tree().create_timer(0.05).timeout
+	return "世界地图 %s 期望 %s，实际 %s；节点 %d，边 %d，已绘制 %d" % [
+			kind, want, last_actual, canvas.node_count(), canvas.edge_count(), canvas.drawn_node_count()]
 
 func op_assert_story_fact_absent(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
