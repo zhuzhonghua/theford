@@ -187,7 +187,15 @@
     (table-ref d 'facts '()))
   (let ((script (table-ref d 'script #f)))
     (if script
-        (for-each (lambda (cmd) (apply story:push-effect! cmd)) script)
+        ;; A scene command carries its beat id so the presentation layer can
+        ;; ask for one closing narration line. Scheme still owns the script:
+        ;; the model only appends after the authored lines.
+        (for-each
+          (lambda (cmd)
+            (if (and (pair? cmd) (string? (car cmd)) (string=? (car cmd) "scene"))
+                (apply story:push-effect! (append cmd (list (symbol->string id))))
+                (apply story:push-effect! cmd)))
+          script)
         (let ((say (table-ref d 'say #f)))
           (if say
               (story:push-effect! "scene" ""

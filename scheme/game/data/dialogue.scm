@@ -74,3 +74,13 @@
 
 (define *prompt-template*
   "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{story}\n{rumor}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
+
+;; Story scenes are authored script; the model may only add one closing
+;; narration line. Key lines (character speech, quest accept/reject) never go
+;; through here, so the deterministic script stays assertable verbatim.
+(define *narrate-sys*
+  "你是《渡口》的叙述者。场景台词已经写好，你只补最后一句收束旁白：一句、具体、有画面感，不要重复已有台词，不要加引号、名字前缀或系统口吻，不要写好几段。整句不超过 40 个字。")
+
+(define *narrate-prompt-template*
+  "<|im_start|>system\n{narratesys}<|im_end|>\n<|im_start|>user\n场景：{title}\n已有台词：\n{lines}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}。\n{story}\n请补一句收束旁白。<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
+

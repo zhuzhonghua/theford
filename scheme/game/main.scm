@@ -48,6 +48,8 @@
 ;;   game:debug-hurt n          (combat.scm) deterministic damage (GM/acceptance)
 ;;   game:story-place place     (story.scm) nearest named anchor, gates story beats
 ;;   game:story-status          (story.scm) facts + place + last beat for the HUD
+;;   game:narrate beat title lines (talk.scm) one closing narration line + source
+;;   game:debug-set-narrate-line line (talk.scm) stub narration for acceptance
 ;;   game:debug-tidy text          (llm.scm) deterministic one-line cleanup used by turns
 ;;   game:debug-rumor t topic   (talk.scm) what target would hear from the rumor channel
 ;;   game:debug-learn n t line  (talk.scm) seed learned cache at the current situation

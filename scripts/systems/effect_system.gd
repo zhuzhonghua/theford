@@ -131,8 +131,8 @@ func _effect_despawn(args: Array) -> void:
 		main.last_used_id = ""
 
 ## A story beat hands the shell its lines; the panel owns the pacing. The
-## payload is ("scene" title ((speaker text) ...)), plus a single-line "say"
-## form from beats with only a `say` field.
+## payload is ("scene" title ((speaker text) ...) [beat-id]), plus a single-line
+## "say" form from beats with only a `say` field.
 func _effect_scene(args: Array) -> void:
 	if main.story_ui == null:
 		return
@@ -144,11 +144,29 @@ func _effect_scene(args: Array) -> void:
 				lines.append([str(row[0]), str(row[1])])
 	if lines.is_empty():
 		return
+	var beat := str(args[2]) if args.size() >= 3 else ""
 	main.runtime._log_line(title if not title.is_empty() else str(lines[0][1]))
 	# A beat writes facts before its scene is dispatched; refresh the mirror so
 	# state-aware verb hints / quest text catch up immediately.
 	Game.send("game:story-status")
 	main.story_ui.open(title, lines)
+	if not beat.is_empty() and not title.is_empty():
+		_request_narration(beat, title, lines)
+
+## The authored lines are the deterministic script; the model may only append
+## one closing narration line. It runs on the logic worker while the scene panel
+## is up, so it never blocks world input; a late reply (panel already closed) or
+## a failed one is simply dropped.
+func _request_narration(beat: String, title: String, lines: Array) -> void:
+	var plain: Array = []
+	for row in lines:
+		plain.append(str(row[1]))
+	var reply: Variant = await Game.call_async("game:narrate", [beat, title, plain])
+	if reply is Array and reply.size() >= 2:
+		var text := str(reply[0])
+		var source := str(reply[1])
+		if not text.is_empty() and main.story_ui != null and main.story_ui.is_open:
+			main.story_ui.append_narration(text, source)
 
 func _effect_say(args: Array) -> void:
 	if args.is_empty():

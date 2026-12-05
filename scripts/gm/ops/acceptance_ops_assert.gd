@@ -77,6 +77,8 @@ const OPS := {
 	"assert-story-beat": "op_assert_story_beat",
 	"assert-story-panel": "op_assert_story_panel",
 	"assert-story-line": "op_assert_story_line",
+	"assert-story-narration": "op_assert_story_narration",
+	"assert-story-narration-live": "op_assert_story_narration_live",
 	"assert-audio": "op_assert_audio",
 	"assert-ambience": "op_assert_ambience",
 	"assert-volume-panel": "op_assert_volume_panel",
@@ -1375,6 +1377,30 @@ func op_assert_story_line(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：剧情台词包含 " + needle_story
 	if not needle_story in line_story:
 		return "台词不匹配：" + line_story
+	return ""
+
+func op_assert_story_narration(step: Array, ctx: Object) -> String:
+	# The model-written closing line is appended after the authored script; it
+	# never replaces a key line. Optional second arg pins its source.
+	if step.size() < 2:
+		return "assert-story-narration 缺少文本"
+	if ctx.main.story_ui == null or not ctx.main.story_ui.is_open:
+		return "剧情面板没有打开"
+	var needle_nar := str(step[1])
+	var want_src := str(step[2]) if step.size() >= 3 else ""
+	ctx._current.text = "断言：剧情旁白包含 " + needle_nar
+	if not ctx.main.story_ui.has_line(needle_nar, want_src):
+		return "没有找到旁白：%s（来源 %s）" % [needle_nar, want_src]
+	return ""
+
+func op_assert_story_narration_live(step: Array, ctx: Object) -> String:
+	# Real-model smoke: a line came back from the model or the village cache.
+	if ctx.main.story_ui == null or not ctx.main.story_ui.is_open:
+		return "剧情面板没有打开"
+	var src_live: String = ctx.main.story_ui.narration_source()
+	ctx._current.text = "断言：旁白来自 LLM（实际 %s）" % src_live
+	if src_live != "llm" and src_live != "cache":
+		return "旁白来源期望 llm/cache，实际 " + src_live
 	return ""
 
 func op_assert_audio(step: Array, ctx: Object) -> String:

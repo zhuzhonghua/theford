@@ -128,7 +128,8 @@ func _execute(step: Variant, id: int) -> String:
 	# assertions and `story-skip` are the only ops allowed while it is up.
 	if not (op in ["note", "wait", "pace", "story-skip", "story-beat",
 			"assert-story-panel", "assert-story-line", "assert-story-fact",
-			"assert-story-fact-absent", "assert-story-beat"]):
+			"assert-story-fact-absent", "assert-story-beat",
+			"assert-story-narration", "assert-story-narration-live"]):
 		if main.story_ui != null and main.story_ui.is_open:
 			main.story_ui.close()
 	# Human-paced runs get a `game:people` refresh every real second before a

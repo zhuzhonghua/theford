@@ -22,6 +22,7 @@ var _queue: Array = []
 var _index := 0
 var _typing := false
 var _speed := 38.0  # visible ratio per second
+var _narration_source := ""
 
 func setup(font: Font) -> void:
 	_font = font
@@ -46,6 +47,7 @@ func open(title: String, lines: Array) -> void:
 	for line in lines:
 		_queue.append(line)
 	_index = -1
+	_narration_source = ""
 	if not title.is_empty():
 		_title.text = title
 	Modals.push(self)
@@ -97,6 +99,25 @@ func current_line() -> String:
 func remaining_lines() -> int:
 	return max(0, _queue.size() - _index - 1)
 
+## The model adds one closing narration line after the authored script. It is
+## appended (never replacing a key line) and tagged with its source so the
+## panel can say where it came from and acceptance can assert it.
+func append_narration(text: String, source: String) -> void:
+	if not is_open or text.is_empty():
+		return
+	_queue.append(["旁白", text, source])
+	_narration_source = source
+
+func narration_source() -> String:
+	return _narration_source
+
+func has_line(needle: String, source: String = "") -> bool:
+	for row in _queue:
+		if row is Array and row.size() >= 2 and needle in str(row[1]):
+			if source.is_empty() or (row.size() >= 3 and str(row[2]) == source):
+				return true
+	return false
+
 ## ------------------------------------------------------------ presentation --
 
 func _next() -> void:
@@ -107,13 +128,24 @@ func _next() -> void:
 	var row: Variant = _queue[_index]
 	var speaker := ""
 	var line := ""
+	var source := ""
 	if row is Array and row.size() >= 2:
 		speaker = str(row[0])
 		line = str(row[1])
+	if row is Array and row.size() >= 3:
+		source = str(row[2])
 	_speaker.text = speaker if not speaker.is_empty() else "旁白"
 	_text.text = line
 	_text.visible_ratio = 0.0
-	_hint.text = "E / Enter 继续　Esc 跳过"
+	var tag := ""
+	match source:
+		"llm":
+			tag = "旁白 · AI 补写　"
+		"cache":
+			tag = "旁白 · 村庄记得　"
+		"stub":
+			tag = "旁白 · 验收桩　"
+	_hint.text = tag + "E / Enter 继续　Esc 跳过"
 	_typing = true
 	Audio.play("type")
 	_run_typewriter(line)

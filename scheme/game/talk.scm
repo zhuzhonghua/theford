@@ -171,6 +171,52 @@
                     (learn-put! key line)
                     (list base line "llm"))))))))
 
+;; ---- story scene narration ---------------------------------------------------
+;; A story scene's authored lines are the deterministic script: Scheme already
+;; decided what happened, and key lines stay verbatim. The model may only add
+;; one closing narration line, cached per (beat, daypart, weather) with the same
+;; tier rules as chat. A failure (empty line) leaves the scene exactly as written.
+
+(define *narrate-line-hook* #f)
+
+(define (game:debug-set-narrate-line line)
+  (set! *narrate-line-hook* (if (string=? line "") #f line))
+  line)
+
+(define (narrate-key beat)
+  (learn-key 'narrator (string->symbol beat) #f))
+
+(define (narrate-tokens)
+  (cond ((eq? *ai-quality* 'low) 32)
+        ((eq? *ai-quality* 'high) 48)
+        (else 40)))
+
+(define (build-narrate-prompt title lines)
+  (let* ((now (clock-at *tick*))
+         (hour (cadr now)))
+    (string-fill *narrate-prompt-template*
+      (list (cons "{narratesys}" *narrate-sys*)
+            (cons "{title}" title)
+            (cons "{lines}" (string-join lines "\n"))
+            (cons "{day}" (number->string (car now)))
+            (cons "{hour}" (two-digit hour))
+            (cons "{minute}" (two-digit (caddr now)))
+            (cons "{weather}" (situation-label *weather-labels* (current-weather)))
+            (cons "{story}" (story:prompt-line))))))
+
+;; (line source) — source = llm|cache|canned|stub|fallback. The caller appends
+;; the line after the authored script; an empty line means "nothing to add".
+(define (game:narrate beat title lines)
+  (let ((key (narrate-key beat)))
+    (cond (*narrate-line-hook* (list *narrate-line-hook* "stub"))
+          ((learn-get key) (list (learn-get key) "cache"))
+          ((not (ai-asks?)) (list "" "canned"))
+          (else
+           (let ((line (generate-line (build-narrate-prompt title lines)
+                                      (narrate-tokens))))
+             (cond ((string=? line "") (list "" "fallback"))
+                   (else (learn-put! key line) (list line "llm"))))))))
+
 (define (game:debug-rumor target topic)
   (let ((r (rumor-for (string->symbol target) (topic-key topic))))
     (if r
