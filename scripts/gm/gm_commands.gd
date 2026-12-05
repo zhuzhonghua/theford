@@ -34,7 +34,7 @@ const COMMAND_GROUPS: Array = [
 				"detail": "输入非指令文本时也会自动走这条路径；模型只选指令形状，状态仍由确定性代码修改。"},
 			{"verb": "load", "usage": "load <脚本名>", "desc": "播放 SCM 验收脚本（Esc 中止）", "example": "load portal",
 				"detail": "脚本名见面板「验收脚本」分组；加载期间输入锁定，播放时自动收起面板。", "console_only": true},
-			{"verb": "state", "usage": "state", "desc": "总览时钟、天气、任务、矿石、速度、覆盖与 AI 档位", "example": "state"},
+			{"verb": "state", "usage": "state", "desc": "总览时钟、天气、任务、矿石、速度、覆盖与 AI 档位", "example": "state", "keep_open": true},
 		],
 	},
 	{
@@ -62,7 +62,7 @@ const COMMAND_GROUPS: Array = [
 	{
 		"name": "世界 / NPC",
 		"commands": [
-			{"verb": "people", "usage": "people", "desc": "列出 NPC 日程锚点、活动、坐标、寻路进度与可见性", "example": "people"},
+			{"verb": "people", "usage": "people", "desc": "列出 NPC 日程锚点、活动、坐标、寻路进度与可见性", "example": "people", "keep_open": true},
 			{"verb": "npc", "usage": "npc [id <锚点> [活动] | id auto | clear]", "desc": "查看 / 设置 / 清除 NPC 日程覆盖", "example": "npc smith inn-yard drinking",
 				"detail": "短锚点自动补 village: 前缀；覆盖只改 Godot 侧的日程行，不写 Scheme 状态。",
 				"subs": [
@@ -74,9 +74,13 @@ const COMMAND_GROUPS: Array = [
 			{"verb": "tp", "usage": "tp <npc-id | 锚点>", "desc": "传送到 NPC 身边或锚点", "example": "tp smith",
 				"detail": "快速到达对话 / 战斗现场；既有 NPC 也有锚点时优先锚点。"},
 			{"verb": "goto", "usage": "goto <锚点>", "desc": "只传送到锚点", "example": "goto smithy-door"},
-			{"verb": "anchors", "usage": "anchors", "desc": "列出当前地图全部锚点与坐标", "example": "anchors"},
+			{"verb": "anchors", "usage": "anchors", "desc": "列出当前地图全部锚点与坐标", "example": "anchors", "keep_open": true},
 			{"verb": "talk", "usage": "talk <npc-id>", "desc": "传送到 NPC 旁并打开对话", "example": "talk smith",
 				"detail": "会先收起所有面板；测对话入口与面板暂停/恢复。"},
+			{"verb": "react", "usage": "react <事件> [npc] [detail]", "desc": "让最近/指定村民对事件冒一句气泡", "example": "react tree-felled",
+				"detail": "事件：notice / tree-felled / map-enter / weather / quest。与真实反应共用 LLM + learned 缓存，不改变玩法状态。"},
+			{"verb": "bubble", "usage": "bubble [npc]", "desc": "强制最近/指定村民冒一句气泡", "example": "bubble",
+				"detail": "等价于 react notice [npc]；最省事的观察入口，不改变玩法状态。"},
 		],
 	},
 	{
@@ -97,7 +101,7 @@ const COMMAND_GROUPS: Array = [
 	{
 		"name": "战斗 / 成长",
 		"commands": [
-			{"verb": "hp", "usage": "hp", "desc": "查看生命、上限与是否倒下", "example": "hp"},
+			{"verb": "hp", "usage": "hp", "desc": "查看生命、上限与是否倒下", "example": "hp", "keep_open": true},
 			{"verb": "hurt", "usage": "hurt <点数>", "desc": "对玩家造成伤害（至少 1 点）", "example": "hurt 3",
 				"detail": "走与生物咬人相同的伤害路径；归零会出现结束画面。"},
 			{"verb": "heal", "usage": "heal", "desc": "回满生命", "example": "heal"},
@@ -154,7 +158,7 @@ const COMMAND_GROUPS: Array = [
 					{"usage": "mod mode [值]", "desc": "查看 / 切换补丁生成模式", "example": "mod mode"},
 					{"usage": "mod status / gen", "desc": "查看队列状态 / 看模型原始输出", "example": "mod status"},
 				]},
-			{"verb": "prompt", "usage": "prompt <npc> [topic]", "desc": "打印该回合送进 LLM 的完整 prompt", "example": "prompt smith village",
+			{"verb": "prompt", "usage": "prompt <npc> [topic]", "desc": "打印该回合送进 LLM 的完整 prompt", "example": "prompt smith village", "keep_open": true,
 				"detail": "全文打到引擎控制台，GM 日志只留「当前情境」行；改天气/时钟后再打一次便于对比。"},
 			{"verb": "learn", "usage": "learn <npc> <topic> <台词>", "desc": "往 learned 缓存塞一句台词", "example": "learn smith village 炉火真旺",
 				"detail": "用于测传闻传播，不必等模型真的生成。"},
@@ -229,6 +233,16 @@ func help_text() -> String:
 func is_gm_command(word: String) -> bool:
 	return gm_verbs.has(word.to_lower())
 
+## Query-only commands whose answer would be hidden by closing the panel.
+## Action commands default to closing it, so their world change is visible
+## without a manual F8.
+func keeps_open(verb: String) -> bool:
+	for group in COMMAND_GROUPS:
+		for entry in group.get("commands", []):
+			if str(entry.get("verb", "")) == verb:
+				return bool(entry.get("keep_open", false))
+	return false
+
 ## Rewrite one `game:people` row with any active GM override. Called by main
 ## before it repaths or displays villagers, so overriding never mutates state
 ## inside the shell itself.
@@ -269,6 +283,8 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"goto": return _teleport(rest, true)
 		"anchors": return _anchors()
 		"talk": return await _talk(rest)
+		"react": return await _react(rest)
+		"bubble": return await _bubble(rest)
 		"reload": return await _reload()
 		"save": return await _save_game()
 		"loadgame": return await _load_game()
@@ -477,6 +493,33 @@ func _talk(args: PackedStringArray) -> String:
 	Modals.close_all()
 	await main.dialog_ui.open_npc(npc)
 	return "已打开 %s 的对话" % npc.display_name
+
+## Explicit reaction trigger for manual testing: same request and bubble path
+## as an ambient event, but bypasses cooldown/dedupe so it can be repeated.
+func _react(args: PackedStringArray) -> String:
+	if args.is_empty():
+		return "用法：react <tree-felled|map-enter|weather|quest> [npc] [detail]"
+	var event := args[0]
+	var npc := args[1] if args.size() >= 2 else ""
+	var detail := args[2] if args.size() >= 3 else ""
+	var ok: bool = await main.runtime.force_react(event, npc, detail)
+	if not ok:
+		return "没有 NPC 作出反应（附近没有可见村民，或生成失败）"
+	var bubble: Dictionary = main.runtime.react_bubble()
+	return "%s（%s）：%s" % [
+		str(bubble.get("npc", "")), str(bubble.get("source", "")),
+		str(bubble.get("text", ""))]
+
+## Shortest observation entry: force the nearest (or named) villager to bubble.
+func _bubble(args: PackedStringArray) -> String:
+	var npc := args[0] if args.size() >= 1 else ""
+	var ok: bool = await main.runtime.force_react("notice", npc, "")
+	if not ok:
+		return "没有 NPC 作出反应（附近没有可见村民，或生成失败）"
+	var bubble: Dictionary = main.runtime.react_bubble()
+	return "%s（%s）：%s" % [
+		str(bubble.get("npc", "")), str(bubble.get("source", "")),
+		str(bubble.get("text", ""))]
 
 func _reload() -> String:
 	overrides.clear()

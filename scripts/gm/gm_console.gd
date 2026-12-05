@@ -69,6 +69,7 @@ const SCRIPT_NOTES := {
 	"procedural-streaming": "多图串联：离图卸载、回图一致、背包保留",
 	"prompt": "同一 NPC 在晴/雨、不同时辰的 Prompt 情境行不同",
 	"quality": "AI 三档：token 预算与缓存分级规则",
+	"react": "NPC 自发评论：事件 → 附近村民气泡，LLM/缓存，状态不变",
 	"quests": "双任务并行、目标对象、J 日志、经验与物品奖励",
 	"read-sign": "木牌与石碑按 E 阅读：居中弹窗、滚动、关闭按钮；31 步",
 	"reload-scene": "砍树留桩后 reload，场景与掉落回入场状态",
@@ -90,7 +91,7 @@ const SCRIPT_GROUPS: Array = [
 		"craft-salve", "fell-tree"]},
 	{"name": "战斗 / 任务 / 剧情", "ids": ["combat", "creatures", "creature-body",
 		"creature-level", "flee", "game-over", "quests", "level", "axun-nails",
-		"forester-traces", "story", "story-chain", "story-narration", "playthrough"]},
+		"forester-traces", "story", "story-chain", "story-narration", "react", "playthrough"]},
 	{"name": "UI / 音频 / 存档 / AI", "ids": ["ui-panels", "audio", "volume", "save",
 		"quality", "prompt", "rumor", "dialog-fit"]},
 	{"name": "动态规则补丁", "ids": []},
@@ -595,6 +596,11 @@ func _submit(text: String) -> void:
 	var out: String = await _commands.execute(cmd)
 	if out != "":
 		_append(out)
+	# Action commands close the console so the world change (teleport, bubble,
+	# weather…) is visible without a manual F8. Pure info dumps stay open.
+	if not _commands.keeps_open(verb):
+		close()
+		return
 	# Keep the caret in the box after Enter, including after an LLM round-trip.
 	_edit.grab_focus()
 	_edit.caret_column = _edit.text.length()

@@ -44,6 +44,8 @@ const OPS := {
 	"assert-dialog-text": "op_assert_dialog_text",
 	"assert-dialog-fit": "op_assert_dialog_fit",
 	"assert-tidy": "op_assert_tidy",
+	"assert-react": "op_assert_react",
+	"assert-react-prompt": "op_assert_react_prompt",
 	"assert-panel-item": "op_assert_panel_item",
 	"assert-panel-slots": "op_assert_panel_slots",
 	"assert-panel-icons": "op_assert_panel_icons",
@@ -964,6 +966,53 @@ func op_assert_tidy(step: Array, ctx: Object) -> String:
 	ctx._current.text = "断言：长文被收成一句「%s」" % got
 	if got != want:
 		return "清理结果期望「%s」，实际「%s」" % [want, got]
+	return ""
+
+## [op, text-fragment, source?, event?, npc?, fit?] against the live speech
+## bubble. An empty fragment checks only the metadata (used for a model/cache
+## smoke); `fit` also asserts the panel hugs its text instead of leaving a
+## fixed-height blank area above a short line.
+func op_assert_react(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-react 缺少文本"
+	if ctx.main.runtime == null:
+		return "运行时不可用"
+	var bubble: Dictionary = ctx.main.runtime.react_bubble()
+	if bubble.is_empty():
+		return "没有 NPC 气泡"
+	var needle := str(step[1])
+	var want_source := str(step[2]) if step.size() >= 3 else ""
+	var want_event := str(step[3]) if step.size() >= 4 else ""
+	var want_npc := str(step[4]) if step.size() >= 5 else ""
+	ctx._current.text = "断言：NPC 气泡「%s」（来源 %s）" % [needle, want_source]
+	if needle != "" and not needle in str(bubble.get("text", "")):
+		return "气泡里没有「%s」：%s" % [needle, str(bubble.get("text", ""))]
+	if want_source != "" and str(bubble.get("source", "")) != want_source:
+		return "来源期望 %s，实际 %s" % [want_source, str(bubble.get("source", ""))]
+	if want_event != "" and str(bubble.get("event", "")) != want_event:
+		return "事件期望 %s，实际 %s" % [want_event, str(bubble.get("event", ""))]
+	if want_npc != "" and str(bubble.get("npc", "")) != want_npc:
+		return "NPC 期望 %s，实际 %s" % [want_npc, str(bubble.get("npc", ""))]
+	if step.size() >= 6 and str(step[5]) == "fit":
+		var panel_h := float(bubble.get("panel_h", 0.0))
+		var text_h := float(bubble.get("text_h", 0.0))
+		if panel_h - text_h > 12.0:
+			return "气泡没有贴合文字：面板 %.0fpx，文字 %.0fpx（上方留白过大）" % [panel_h, text_h]
+	return ""
+
+## [op, event, npc, detail, fragment] on the reaction prompt, without running
+## the model or changing state.
+func op_assert_react_prompt(step: Array, ctx: Object) -> String:
+	if step.size() < 5:
+		return "assert-react-prompt 需要 event、npc、detail 与片段"
+	var prompt: Variant = await Game.call_async("game:debug-react-prompt",
+			[str(step[1]), str(step[2]), str(step[3])])
+	if not (prompt is String):
+		return "没有取到反应 prompt"
+	var needle := str(step[4])
+	ctx._current.text = "断言：反应 prompt 含「%s」" % needle
+	if not needle in str(prompt):
+		return "反应 prompt 里没有「%s」\n%s" % [needle, str(prompt)]
 	return ""
 
 func op_assert_panel_item(step: Array, ctx: Object) -> String:

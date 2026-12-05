@@ -26,6 +26,7 @@ const OPS := {
 	"delete-save": "op_delete_save",
 	"read-stub": "op_read_stub",
 	"narrate-stub": "op_narrate_stub",
+	"react-stub": "op_react_stub",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -166,6 +167,13 @@ func op_narrate_stub(step: Array, ctx: Object) -> String:
 		return "narrate-stub 缺台词"
 	var r: Variant = await Game.call_async("game:debug-set-narrate-line", [str(step[1])])
 	return "" if r is String else "narrate-stub 没有返回台词"
+
+func op_react_stub(step: Array, ctx: Object) -> String:
+	# Same contract as narrate-stub: "" clears it and lets the model speak.
+	if step.size() < 2:
+		return "react-stub 缺台词"
+	var r: Variant = await Game.call_async("game:debug-set-react-line", [str(step[1])])
+	return "" if r is String else "react-stub 没有返回台词"
 
 func op_close_dialog(step: Array, ctx: Object) -> String:
 	# Pressing E near an NPC again reopens the dialog (correct gameplay).

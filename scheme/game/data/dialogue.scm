@@ -34,7 +34,7 @@
     (work = "你最近手头的活计还顺利么？")))
 
 (define *sys-instruction*
-  "你就是这个 NPC。只输出对玩家说的一句台词，不要加引号，不要加名字前缀，只用简短的日常中文，不要思考，不要替玩家说话。整句不超过 50 个字，不要写成好几段或好几句。可以顺着当前情境自然地提到时辰、天气或手头的活计，一句带过即可，不要生硬报数据。")
+  "你就是这个 NPC。只输出对玩家说的一句台词，不要加引号，不要加名字前缀，只用简短的日常中文，不要思考，不要替玩家说话。只写中文，不要夹杂英文单词、拼音或代码。整句不超过 50 个字，不要写成好几段或好几句。可以顺着当前情境自然地提到时辰、天气或手头的活计，一句带过即可，不要生硬报数据。")
 
 ;; When a rumor is already in the prompt, the listener just nods at it; Scheme
 ;; appends this so the model does not turn a hearsay aside into a monologue.
@@ -67,7 +67,7 @@
 ;; is the narrator: one concrete detail appended to the authored inscription.
 ;; No schema, no world mutation, no sandbox.
 (define *read-sys*
-  "你是《渡口》的叙述者。玩家正在阅读一件旧物。只输出一句补充描写，不要加引号、名字前缀或系统口吻，不要复述原文，不要写好几段。整句不超过 30 个字。")
+  "你是《渡口》的叙述者。玩家正在阅读一件旧物。只输出一句补充描写，不要加引号、名字前缀或系统口吻，不要复述原文，不要写好几段。只写中文，不要夹杂英文单词。整句不超过 30 个字。")
 
 (define *read-prompt-template*
   "<|im_start|>system\n{readsys}<|im_end|>\n<|im_start|>user\n物件：{name}\n原文：{text}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}。\n{story}\n请补一句玩家此刻读到的细节。<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
@@ -79,7 +79,7 @@
 ;; narration line. Key lines (character speech, quest accept/reject) never go
 ;; through here, so the deterministic script stays assertable verbatim.
 (define *narrate-sys*
-  "你是《渡口》的叙述者。场景台词已经写好，你只补最后一句收束旁白：一句、具体、有画面感，不要重复已有台词，不要加引号、名字前缀或系统口吻，不要写好几段。整句不超过 40 个字。")
+  "你是《渡口》的叙述者。场景台词已经写好，你只补最后一句收束旁白：一句、具体、有画面感，不要重复已有台词，不要加引号、名字前缀或系统口吻，不要写好几段。只写中文，不要夹杂英文单词。整句不超过 40 个字。")
 
 (define *narrate-prompt-template*
   "<|im_start|>system\n{narratesys}<|im_end|>\n<|im_start|>user\n场景：{title}\n已有台词：\n{lines}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}。\n{story}\n请补一句收束旁白。<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")

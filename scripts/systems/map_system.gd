@@ -66,6 +66,7 @@ func enter_portal(portal_id: String) -> void:
 	await _reveal()
 	_traveling = false
 	main._portal_traveling = false
+	main.runtime.note_react_event("map-enter", target_map)
 
 ## The cover is built on first trip, like the weather fog: a system owns the
 ## overlay it needs instead of another scene node nobody remembers to update.
@@ -176,6 +177,7 @@ func hot_reload() -> void:
 	if main._reloading:
 		return
 	main._reloading = true
+	main.runtime.reset_react()
 	# Cached layouts may be stale after a data edit; regenerate from the new seed.
 	_layout_cache.clear()
 	_layout_lru.clear()

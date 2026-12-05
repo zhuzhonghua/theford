@@ -11,6 +11,7 @@
 
 (require "game.util")
 (require "game.data.dialogue")
+(require "game.data.reactions")
 (require "game.data.rumor")
 (require "game.time")
 (require "game.llm")
@@ -217,6 +218,88 @@
              (cond ((string=? line "") (list "" "fallback"))
                    (else (learn-put! key line) (list line "llm"))))))))
 
+;; ---- spontaneous reactions ---------------------------------------------------
+;; A notable event near a villager earns one short comment. Godot owns who is
+;; near and what happened (it has the positions and the scene), Scheme owns the
+;; wording: same generation, streaming and situation cache as chat. A reaction
+;; is pure narration — nothing here touches quests, facts, schedules or items.
+
+(define *react-line-hook* #f)
+
+(define (game:debug-set-react-line line)
+  (set! *react-line-hook* (if (string=? line "") #f line))
+  line)
+
+(define (react-tokens)
+  (cond ((eq? *ai-quality* 'low) 24)
+        ((eq? *ai-quality* 'high) 40)
+        (else 32)))
+
+;; The detail token stays raw across the bridge (a weather symbol, a map id, a
+;; quest id); the player-facing wording comes from the data that already owns
+;; it, so the shell never hardcodes Chinese display names.
+(define (react-detail event detail)
+  (cond ((string=? detail "") "")
+        ((eq? event 'weather)
+         (situation-label *weather-labels* (string->symbol detail)))
+        ((eq? event 'map-enter)
+         (let ((m (map-get (string->symbol detail))))
+           (if m (table-ref m 'name detail) detail)))
+        ((eq? event 'quest)
+         (let ((def (quest-def (string->symbol detail))))
+           (if def (table-ref def 'title detail) detail)))
+        (else detail)))
+
+(define (react-event-text event detail)
+  (string-fill (table-ref *react-events* event "身边刚刚发生了点事。")
+               (list (cons "{detail}" (react-detail event detail)))))
+
+(define (build-react-prompt npc event detail)
+  (let* ((now (clock-at *tick*))
+         (hour (cadr now))
+         (activity (cadr (npc-plan npc hour))))
+    (string-fill *react-prompt-template*
+      (list (cons "{persona}" (npc-persona npc))
+            (cons "{reactsys}" *react-sys*)
+            (cons "{event}" (react-event-text event detail))
+            (cons "{day}" (number->string (car now)))
+            (cons "{hour}" (two-digit hour))
+            (cons "{minute}" (two-digit (caddr now)))
+            (cons "{weather}" (situation-label *weather-labels* (current-weather)))
+            (cons "{who}" (npc-display npc))
+            (cons "{activity}" (situation-label *activity-labels* activity))
+            (cons "{story}" (story:prompt-line))))))
+
+;; Event type is part of the key, so "the tree fell" and "the weather turned"
+;; never replay each other's line; the situation bucket is the same one chat
+;; uses (quest state + daypart + weather).
+(define (react-key npc event)
+  (learn-key npc
+             (string->symbol (string-append "react-" (symbol->string event)))
+             (quest-for-npc npc)))
+
+;; Debug: the exact prompt a reaction would build, without running the model or
+;; changing state. Acceptance uses it to prove the event, persona and situation
+;; all reach the model input.
+(define (game:debug-react-prompt event npc detail)
+  (build-react-prompt (string->symbol npc) (string->symbol event)
+                      (if (string? detail) detail "")))
+
+;; (line source) — source = llm|cache|stub|fallback. Empty line means the
+;; villager stays quiet (no bubble), never a broken one.
+(define (game:react event npc detail)
+  (let* ((n (string->symbol npc))
+         (e (string->symbol event))
+         (d (if (string? detail) detail ""))
+         (key (react-key n e)))
+    (cond (*react-line-hook* (list *react-line-hook* "stub"))
+          ((learn-get key) (list (learn-get key) "cache"))
+          ((not (ai-asks?)) (list "" "fallback"))
+          (else
+           (let ((line (generate-line (build-react-prompt n e d) (react-tokens))))
+             (cond ((string=? line "") (list "" "fallback"))
+                   (else (learn-put! key line) (list line "llm"))))))))
+
 (define (game:debug-rumor target topic)
   (let ((r (rumor-for (string->symbol target) (topic-key topic))))
     (if r
@@ -267,13 +350,16 @@
       "/" situation)))
 
 ;; Cache values are (line . tier); a tier that does not serve the current
-;; setting is treated as a miss, so the model may be asked again.
+;; setting is treated as a miss, so the model may be asked again. A line stored
+;; before the Chinese-only cleanup still gets sanitized on replay; an entry that
+;; becomes empty counts as a miss instead of an empty reply.
 (define (learn-get key)
-  (let ((hit (alist-get *learned* key)))
-    (and (pair? hit)
-         (string? (car hit))
-         (tier-serves? (cdr hit))
-         (car hit))))
+  (let* ((hit (alist-get *learned* key))
+         (line (and (pair? hit)
+                    (string? (car hit))
+                    (tier-serves? (cdr hit))
+                    (strip-latin (car hit)))))
+    (and line (not (string=? line "")) line)))
 
 (define (learn-put! key line)
   (set! *learned* (alist-put *learned* key (cons line *ai-quality*))))

@@ -19,6 +19,8 @@
 
     (list "note" "模型爱写长段：Scheme 只留第一句，正常对话不该堆一整屏字" "2.6")
     (list "assert-tidy" "哼这事我可得说说。其实还有好多细节呢。明天再讲。" "哼这事我可得说说。")
+    (list "note" "小模型偶尔夹英文：中文台词里不该出现 smells 这类单词" "2.4")
+    (list "assert-tidy" "这味道 smells 怪。后面还有。" "这味道 怪。")
 
     (list "note" "给问候播种一句短台词，避免模型自由发挥影响断言" "2.4")
     (list "gm" "learn innkeeper greet 来了啊，坐。")

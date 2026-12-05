@@ -84,6 +84,9 @@ func start() -> void:
 		return
 	_active = true
 	_run_id += 1
+	# A replay must not pay for ambient LLM reactions mid-script; the script's
+	# own `react` step calls the same path explicitly with force_react.
+	main.runtime.react_suppress(true)
 	_lines.clear()
 	_log.text = ""
 	_panel.visible = not hide_panel
@@ -113,6 +116,7 @@ func _run(id: int) -> void:
 			return
 	_active = false
 	_release_movement()
+	main.runtime.react_suppress(false)
 	_title.text = ("验收通过 · " if ok else "验收失败 · ") + _script_name
 	_current.text = summary
 	_hint.text = "Esc 关闭 · 可继续手动操作"
@@ -243,6 +247,7 @@ func cancel() -> void:
 	_active = false
 	_run_id += 1
 	_release_movement()
+	main.runtime.react_suppress(false)
 	_title.text = "验收已中止 · " + _script_name
 	_current.text = "已释放模拟输入，保留当前现场"
 	_hint.text = "Esc 关闭 · 可继续手动操作"
@@ -270,7 +275,8 @@ func _record(prefix: String, text: String) -> void:
 
 func _build(font: Font) -> void:
 	_panel = ColorRect.new()
-	_panel.color = Color(0.04, 0.05, 0.07, 0.92)
+	# Translucent: the replay HUD must not hide the world it is demonstrating.
+	_panel.color = Color(0.04, 0.05, 0.07, 0.45)
 	_panel.anchor_left = 1.0
 	_panel.anchor_right = 1.0
 	_panel.offset_left = -470.0

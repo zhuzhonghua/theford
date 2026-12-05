@@ -50,6 +50,9 @@
 ;;   game:story-status          (story.scm) facts + place + last beat for the HUD
 ;;   game:narrate beat title lines (talk.scm) one closing narration line + source
 ;;   game:debug-set-narrate-line line (talk.scm) stub narration for acceptance
+;;   game:react event npc detail  (talk.scm) one spontaneous line + source
+;;   game:debug-react-prompt event npc detail (talk.scm) the reaction prompt, no model
+;;   game:debug-set-react-line line (talk.scm) stub reaction for acceptance
 ;;   game:debug-tidy text          (llm.scm) deterministic one-line cleanup used by turns
 ;;   game:debug-rumor t topic   (talk.scm) what target would hear from the rumor channel
 ;;   game:debug-learn n t line  (talk.scm) seed learned cache at the current situation
@@ -107,6 +110,7 @@
 (require "game.data.catalog")
 (require "game.data.dialogue")
 (require "game.data.map-text")
+(require "game.data.reactions")
 (require "game.data.rumor")
 (require "game.data.quests")
 (require "game.time")
@@ -174,6 +178,7 @@
     "game.data.catalog"
     "game.data.dialogue"
     "game.data.map-text"
+    "game.data.reactions"
     "game.data.rumor"
     "game.data.quests"
     "game.data.people"

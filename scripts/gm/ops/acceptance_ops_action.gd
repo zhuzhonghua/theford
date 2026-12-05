@@ -22,11 +22,13 @@ const OPS := {
 	"interact": "op_interact",
 	"drain": "op_drain",
 	"walk-to-creature": "op_walk_to_creature",
+	"walk-to-npc": "op_walk_to_npc",
 	"walk-attack": "op_walk_attack",
 	"attack": "op_attack",
 	"click-bag-until-full": "op_click_bag_until_full",
 	"set-map-title": "op_set_map_title",
 	"mod-eval": "op_mod_eval",
+	"react": "op_react",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -240,6 +242,28 @@ func op_walk_to_creature(step: Array, ctx: Object) -> String:
 	await ctx._pause(WALK_PAUSE)
 	return ""
 
+## Walk to a villager's side like a player would (no teleport), so a replay
+## actually shows the NPC that is about to speak. The approach cell must not be
+## the NPC's own cell: villagers are round obstacles to the player.
+func op_walk_to_npc(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "walk-to-npc 需要 NPC id"
+	var npc_id := str(step[1])
+	var npc: Node2D = ctx.main.npc_node(npc_id)
+	if npc == null or not npc.visible:
+		return "NPC 不存在或不可见：" + npc_id
+	if ctx.main.player.position.distance_to(npc.position) <= 40.0:
+		ctx._current.text = "已在 %s 旁边" % npc_id
+		return ""
+	var point: Variant = ctx.main.nav.approach_point(npc.position, 48.0, npc.position)
+	if point == null:
+		return "NPC 周围没有可站的格子：" + npc_id
+	ctx._current.text = "走向 %s 旁边" % npc_id
+	if not await ctx.main.nav.walk_player_to(point, 15.0):
+		return "走不到 NPC 旁：" + npc_id
+	await ctx._pause(WALK_PAUSE)
+	return ""
+
 func op_walk_attack(step: Array, ctx: Object) -> String:
 	# Find the nearest slime, walk to it like a player would, then swing.
 	var foe: Node2D = ctx.main.world_sys._nearest_creature(ctx.main.player.position, 480.0)
@@ -296,6 +320,20 @@ func op_set_map_title(step: Array, ctx: Object) -> String:
 		return "game:debug-set-map-title 没有返回"
 	ctx._current.text = "注入地名：%s → %s" % [str(step[1]), str(step[2])]
 	return ""
+
+## Trigger one NPC reaction through the real request/bubble path. Explicit
+## debug trigger: it bypasses the ambient cooldown and per-NPC dedupe so a
+## replay can test the stub, the model and the cache back to back.
+func op_react(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "react 缺事件"
+	var event := str(step[1])
+	var npc := str(step[2]) if step.size() >= 3 else ""
+	var detail := str(step[3]) if step.size() >= 4 else ""
+	ctx._current.text = "触发 NPC 反应：" + event
+	var ok: bool = await ctx.main.runtime.force_react(event, npc, detail)
+	await ctx._pause(0.3)
+	return "" if ok else "没有 NPC 作出反应（气泡为空）"
 
 ## Dev-only capability probe: N constrained generations on the current model,
 ## printing parse/validation counts so 0.6B and 1.7B can be compared.

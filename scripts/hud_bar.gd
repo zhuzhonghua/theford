@@ -269,11 +269,11 @@ func _quest_lines(rows: Variant) -> String:
 		shown += 1
 	return "\n".join(lines)
 
-## Fully opaque wood-coloured box: no texture alpha for the world to bleed
-## through around the mini-map.
+## Wood box for the mini-map frame. Translucent so the world (and a speech
+## bubble behind the HUD) stays visible; the map dots still read on top.
 func opaque_wood_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.78, 0.53, 0.28, 1.0)
+	sb.bg_color = Color(0.78, 0.53, 0.28, 0.60)
 	sb.border_color = U.FRAME
 	sb.set_border_width_all(3)
 	sb.content_margin_left = 4
@@ -291,7 +291,7 @@ func _toggle_objective() -> void:
 
 func dark_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.13, 0.10, 0.90)
+	sb.bg_color = Color(0.16, 0.13, 0.10, 0.55)
 	sb.border_color = U.GOLD
 	sb.set_border_width_all(2)
 	sb.content_margin_left = 6
@@ -309,7 +309,7 @@ func _build() -> void:
 	# Top-left: current map name above the mini-map. Doors change the whole
 	# scene, so a permanent place name is the cheapest cure for "where am I?".
 	var map_box := PanelContainer.new()
-	map_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1)))
+	map_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
 	map_box.anchor_left = 0.0; map_box.anchor_top = 0.0
 	map_box.anchor_right = 0.0; map_box.anchor_bottom = 0.0
 	map_box.offset_left = 12; map_box.offset_top = 12
@@ -346,7 +346,7 @@ func _build() -> void:
 	# event in the world, so it deserves its own visible moment instead of
 	# being buried in the message stack.
 	_learned = PanelContainer.new()
-	_learned.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1)))
+	_learned.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
 	_learned.anchor_left = 0.5; _learned.anchor_top = 0.0
 	_learned.anchor_right = 0.5; _learned.anchor_bottom = 0.0
 	_learned.offset_left = -190; _learned.offset_top = 12
@@ -358,7 +358,7 @@ func _build() -> void:
 	root.add_child(_learned)
 
 	var clock_box := PanelContainer.new()
-	clock_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1)))
+	clock_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
 	right.add_child(clock_box)
 	_clock = U.label(_font, "", 15)
 	clock_box.add_child(_clock)
@@ -411,7 +411,7 @@ func _build() -> void:
 	_hint = U.label(_font, "", 13, U.PAPER_LIGHT)
 	hint_box.add_child(_hint)
 	var vitals_box := PanelContainer.new()
-	vitals_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 1)))
+	vitals_box.add_theme_stylebox_override("panel", U.wood_style(Color(1, 1, 1, 0.6)))
 	bottom.add_child(vitals_box)
 	_vitals = U.label(_font, "", 15)
 	vitals_box.add_child(_vitals)

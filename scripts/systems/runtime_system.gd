@@ -12,7 +12,20 @@ const PICKUP_TYPES := {"ore": "item/material/ore", "log": "item/material/log",
 const PICKUP_REACH := 32.0
 const PICKUP_RETRY_MS := 1000
 const GM_PAUSE := 0.8
+## A notable event near a villager earns one short comment. Godot decides who
+## is near and what happened (it owns positions and scenes); Scheme writes the
+## line with the same LLM + learned cache as chat. Narration only.
+const REACT_RADIUS := 112.0
+const REACT_COOLDOWN_MS := 12000
+const REACT_BUBBLE_MS := 6000
 var _mod_busy := false
+var _react_suppressed := false
+var _react_busy := false
+var _react_last_ms := -1000000
+var _react_seen := {}
+var _react_bubble := {}
+var _last_react_weather := ""
+var _last_react_quests := {}
 
 
 func setup(main_node: Node) -> void:
@@ -362,6 +375,7 @@ func _restart_game() -> void:
 		return
 	main._restarting = true
 	main._picked_scene_items.clear()
+	main.runtime.reset_react()
 	Game.send("game:story-start")
 	Modals.close_all()
 	if main.gm != null:
@@ -447,6 +461,8 @@ func tick(delta: float) -> void:
 			main.runtime._poll_effects()
 	main.nav._apply_people(Game.snapshot.get("people", []))
 	main.nav._move_npcs(delta)
+	_poll_react_events()
+	_tick_react_bubble()
 	track_footsteps()
 	track_story_place()
 	# The talk panel is authored at layer 10, below this code-built HUD. Hide
@@ -517,6 +533,217 @@ func _poll_effects() -> void:
 	var effects: Variant = await Game.call_async("game:drain-effects")
 	main._effects_polling = false
 	_apply_effects(effects)
+
+## ---- NPC reactions ----------------------------------------------------------
+## Events come from the systems that own them (a felled tree, a finished quest,
+## a door, the weather). Polling the two state-driven ones here keeps the hook
+## points small: the shell compares the snapshot it already has, Scheme never
+## learns about pixels. One reaction at a time, one line per event per NPC, and
+## a global cooldown keep generation from queueing up behind gameplay.
+
+func _poll_react_events() -> void:
+	if not Game.booted:
+		return
+	var weather := str(Game.snapshot.get("weather", "sun"))
+	if _last_react_weather == "":
+		_last_react_weather = weather
+	elif weather != _last_react_weather:
+		_last_react_weather = weather
+		note_react_event("weather", weather)
+	var states := {}
+	for row in Game.snapshot.get("quests", []):
+		if row is Array and row.size() >= 3:
+			states[str(row[0])] = str(row[2])
+	if _last_react_quests.is_empty():
+		_last_react_quests = states
+		return
+	for qid in states.keys():
+		var was := str(_last_react_quests.get(qid, ""))
+		# Only the completion moment: accepted/reload resets would chatter.
+		if str(states[qid]) == "completed" and was != "completed":
+			note_react_event("quest", str(qid))
+	_last_react_quests = states
+
+## Called by the systems that observe an event. Silent when a panel is open,
+## during a map fade, while an acceptance replay runs, or when the cooldown or
+## the per-NPC dedupe says this villager already said what they had to say.
+func note_react_event(event: String, detail: String = "") -> void:
+	if _react_suppressed or _react_busy or not Game.booted:
+		return
+	if Modals.is_modal_open() or main.map_transitioning():
+		return
+	if Time.get_ticks_msec() - _react_last_ms < REACT_COOLDOWN_MS:
+		return
+	var npc := _nearest_visible_npc(REACT_RADIUS)
+	if npc == null:
+		return
+	var npc_id := str(npc.get("npc_id"))
+	var key := event + ":" + npc_id
+	if _react_seen.has(key):
+		return
+	_react_seen[key] = true
+	_request_reaction(event, npc, detail)
+
+## Explicit trigger for the GM console and acceptance: bypasses cooldown and
+## dedupe so a replay can exercise the same request/bubble path on demand.
+func force_react(event: String, npc_id: String = "", detail: String = "") -> bool:
+	var npc: Node2D = null
+	if npc_id != "":
+		npc = main.world_sys._npc_by_id(npc_id)
+	if npc == null:
+		npc = _nearest_visible_npc(99999.0)
+	if npc == null:
+		return false
+	return await _request_reaction(event, npc, detail)
+
+func _nearest_visible_npc(radius: float) -> Node2D:
+	if main.player == null:
+		return null
+	var best: Node2D = null
+	var best_d := radius
+	for node in main.get_tree().get_nodes_in_group("npc"):
+		if not (node is Node2D) or not node.visible:
+			continue
+		var d: float = main.player.position.distance_to((node as Node2D).position)
+		if d <= best_d:
+			best_d = d
+			best = node
+	return best
+
+func _request_reaction(event: String, npc: Node2D, detail: String) -> bool:
+	if _react_busy:
+		return false
+	_react_busy = true
+	_react_last_ms = Time.get_ticks_msec()
+	var npc_id := str(npc.get("npc_id"))
+	var reply: Variant = await Game.call_async("game:react", [event, npc_id, detail])
+	_react_busy = false
+	if not is_instance_valid(npc):
+		return false
+	if reply is Array and reply.size() >= 2:
+		var text := str(reply[0])
+		var source := str(reply[1])
+		if text != "":
+			_show_react_bubble(npc, event, text, source)
+			return true
+	return false
+
+## A parchment chip above the villager's head. It is a child of the NPC, so it
+## follows them and hides with them; only the last one exists at a time. The
+## background is the game's own choice-box nine-patch (same parchment/orange
+## border as the dialogue UI), it hugs its text, and a small tail points at the
+## speaker so it reads as speech rather than a floating window.
+func _show_react_bubble(npc: Node2D, event: String, text: String, source: String) -> void:
+	_clear_react_bubble()
+	var bubble := PanelContainer.new()
+	bubble.name = "ReactBubble"
+	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubble.z_index = 20
+	var style := StyleBoxTexture.new()
+	style.texture = load("res://assets/na/Ui/Dialog/ChoiceBox.png")
+	style.texture_margin_left = 6
+	style.texture_margin_top = 5
+	style.texture_margin_right = 6
+	style.texture_margin_bottom = 5
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	bubble.add_theme_stylebox_override("panel", style)
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = 104
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 11)
+	label.add_theme_color_override("font_color", Color(0.32, 0.2, 0.12))
+	bubble.add_child(label)
+	npc.add_child(bubble)
+	var panel_size: Vector2 = bubble.get_combined_minimum_size()
+	bubble.size = panel_size
+	# Sit right above the name tag (-22..-10), centred on the villager.
+	bubble.position = Vector2(-panel_size.x / 2.0, -26.0 - panel_size.y)
+	# Outlined tail: a frame-coloured triangle with a parchment one inside.
+	var tail := Polygon2D.new()
+	tail.polygon = PackedVector2Array([Vector2(-5, 0), Vector2(5, 0), Vector2(0, 6)])
+	tail.color = Color(0.549, 0.298, 0.169)
+	tail.position = Vector2(panel_size.x / 2.0, panel_size.y - 1.0)
+	bubble.add_child(tail)
+	var tail_inner := Polygon2D.new()
+	tail_inner.polygon = PackedVector2Array([Vector2(-3, 0), Vector2(3, 0), Vector2(0, 4)])
+	tail_inner.color = Color(0.973, 0.875, 0.671)
+	tail_inner.position = Vector2(panel_size.x / 2.0, panel_size.y)
+	bubble.add_child(tail_inner)
+	# Pop in from the tail: something appeared, not a label toggled on.
+	bubble.pivot_offset = Vector2(panel_size.x / 2.0, panel_size.y)
+	bubble.scale = Vector2(0.86, 0.86)
+	bubble.modulate.a = 0.0
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(bubble, "modulate:a", 1.0, 0.12)
+	tween.tween_property(bubble, "scale", Vector2.ONE, 0.18) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_react_bubble = {
+		"npc": str(npc.get("npc_id")), "event": event, "text": text,
+		"source": source, "node": bubble,
+		"panel_h": panel_size.y, "text_h": label.get_minimum_size().y,
+		"expires": Time.get_ticks_msec() + REACT_BUBBLE_MS,
+	}
+
+func _tick_react_bubble() -> void:
+	if _react_bubble.is_empty():
+		return
+	var node: Variant = _react_bubble.get("node")
+	if not is_instance_valid(node):
+		_react_bubble = {}
+		return
+	if int(_react_bubble.get("expires", 0)) > Time.get_ticks_msec():
+		return
+	if bool(_react_bubble.get("fading", false)):
+		return
+	# Fade out instead of vanishing on a frame boundary. The callback only
+	# clears the bubble it started fading; a newer one may have replaced it.
+	_react_bubble["fading"] = true
+	var tween := create_tween()
+	tween.tween_property(node, "modulate:a", 0.0, 0.25)
+	tween.tween_callback(_clear_react_bubble_if.bind(node))
+
+func _clear_react_bubble_if(node: Node) -> void:
+	if _react_bubble.get("node") == node:
+		_clear_react_bubble()
+
+func _clear_react_bubble() -> void:
+	var node: Variant = _react_bubble.get("node")
+	if is_instance_valid(node):
+		(node as Node).queue_free()
+	_react_bubble = {}
+
+## Acceptance view of the live bubble (text/source/event/npc + layout metrics).
+func react_bubble() -> Dictionary:
+	if _react_bubble.is_empty():
+		return {}
+	return {
+		"npc": str(_react_bubble.get("npc", "")),
+		"event": str(_react_bubble.get("event", "")),
+		"text": str(_react_bubble.get("text", "")),
+		"source": str(_react_bubble.get("source", "")),
+		"panel_h": float(_react_bubble.get("panel_h", 0.0)),
+		"text_h": float(_react_bubble.get("text_h", 0.0)),
+	}
+
+## Acceptance replays turn ambient reactions off (generation would queue in
+## front of every scripted RPC); the replay's own `react` step calls force_react.
+func react_suppress(on: bool) -> void:
+	_react_suppressed = on
+
+## A restart/hot reload is a fresh take: forget what each villager already said.
+func reset_react() -> void:
+	_clear_react_bubble()
+	_react_seen.clear()
+	_last_react_weather = ""
+	_last_react_quests = {}
+	_react_busy = false
+	_react_last_ms = -1000000
 
 func movement_held() -> bool:
 	return Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right") \

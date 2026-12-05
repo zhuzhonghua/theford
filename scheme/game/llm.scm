@@ -74,8 +74,25 @@
     (earliest-index (earliest-index (earliest-index a b) c)
                     (earliest-index d e))))
 
+;; The local model occasionally code-switches into English inside a Chinese
+;; line ("这味道 smells 怪"). The village speaks Chinese: drop ASCII letter runs
+;; before the one-line cleanup, so a slip never reaches the dialogue box. Latin
+;; is never content in this game (names, items and quests are all Chinese).
+(define *latin-letters*
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+(define (strip-latin s)
+  (let ((n (string-length s)))
+    (let loop ((i 0) (acc ""))
+      (if (= i n)
+          acc
+          (let ((c (substring s i (+ i 1))))
+            (if (string-index *latin-letters* c)
+                (loop (+ i 1) acc)
+                (loop (+ i 1) (string-append acc c))))))))
+
 (define (tidy-line text)
-  (let ((s (collapse-space (string-trim text))))
+  (let ((s (collapse-space (string-trim (strip-latin text)))))
     (if (string=? s "") ""
         (let ((end (sentence-end s)))
           (let ((one (if end (substring s 0 end) s)))

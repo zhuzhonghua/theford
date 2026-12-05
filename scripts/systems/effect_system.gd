@@ -97,7 +97,11 @@ func _effect_hit(args: Array) -> void:
 
 func _effect_transform(args: Array) -> void:
 	if args.size() >= 2:
-		_transform_entity(str(args[0]), str(args[1]))
+		var eid := str(args[0])
+		var new_type := str(args[1])
+		_transform_entity(eid, new_type)
+		if new_type == "fixture/stump":
+			main.runtime.note_react_event("tree-felled", "")
 
 func _effect_spawn(args: Array) -> void:
 	if args.size() >= 2:

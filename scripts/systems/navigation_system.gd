@@ -11,7 +11,10 @@ const FLEE_SPEED := 62.0
 func setup(main_node: Node) -> void:
 	main = main_node
 
-func approach_point(target: Vector2, radius := 48.0) -> Variant:
+## A walkable cell centre from which to reach `target`. `avoid` (optional) is a
+## position whose own cell must be skipped: walking to an NPC cannot end on the
+## NPC, who is a round obstacle for the player.
+func approach_point(target: Vector2, radius := 48.0, avoid := Vector2.INF) -> Variant:
 	var base := Vector2i(floori(target.x / TILE), floori(target.y / TILE))
 	var offsets: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(-1, 0),
 			Vector2i(1, 0), Vector2i(0, -1)]
@@ -28,6 +31,8 @@ func approach_point(target: Vector2, radius := 48.0) -> Variant:
 		if _is_portal_cell(cell):
 			continue
 		var point := _cell_center(cell)
+		if avoid.is_finite() and point.distance_to(avoid) <= 12.0:
+			continue
 		if point.distance_to(target) <= radius:
 			return point
 	return null
