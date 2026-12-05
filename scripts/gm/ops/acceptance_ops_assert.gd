@@ -39,6 +39,9 @@ const OPS := {
 	"assert-craft-rows": "op_assert_craft_rows",
 	"assert-craft-icons": "op_assert_craft_icons",
 	"assert-craft-button-stable": "op_assert_craft_button_stable",
+	"assert-board": "op_assert_board",
+	"assert-commission": "op_assert_commission",
+	"assert-commission-rows": "op_assert_commission_rows",
 	"assert-dialog": "op_assert_dialog",
 	"assert-read-panel": "op_assert_read_panel",
 	"assert-dialog-text": "op_assert_dialog_text",
@@ -838,6 +841,48 @@ func op_assert_craft_button_stable(step: Array, ctx: Object) -> String:
 		return "刷新后按钮消失：%s" % recipe
 	if before != after:
 		return "按钮被重建（会闪）：%s" % recipe
+	return ""
+
+func op_assert_board(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-board 需要 open|closed"
+	if ctx.main.commission_ui == null:
+		return "委托板面板不可用"
+	var want_board_open := str(step[1]) == "open"
+	ctx._current.text = "断言：委托板%s" % ("打开" if want_board_open else "关闭")
+	if bool(ctx.main.commission_ui.is_open) != want_board_open:
+		return "期望%s，实际%s" % [
+				"打开" if want_board_open else "关闭",
+				"打开" if bool(ctx.main.commission_ui.is_open) else "关闭"]
+	return ""
+
+func op_assert_commission(step: Array, ctx: Object) -> String:
+	# step: [op, id, offer|accepted|ready|claimed]
+	if step.size() < 3:
+		return "assert-commission 需要 id 与状态"
+	if ctx.main.commission_ui == null or not ctx.main.commission_ui.is_open:
+		return "委托板没有打开"
+	var commission_id := str(step[1])
+	var want_status := str(step[2])
+	var have_status: String = ctx.main.commission_ui.status_of(commission_id)
+	ctx._current.text = "断言：委托 %s = %s" % [commission_id, want_status]
+	if have_status == "":
+		return "板上没有委托 %s（有：%s）" % [commission_id,
+				", ".join(ctx.main.commission_ui.row_ids())]
+	if have_status != want_status:
+		return "期望 %s，实际 %s" % [want_status, have_status]
+	return ""
+
+func op_assert_commission_rows(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-commission-rows 需要行数"
+	if ctx.main.commission_ui == null or not ctx.main.commission_ui.is_open:
+		return "委托板没有打开"
+	var want_rows := int(step[1])
+	var have_rows: int = ctx.main.commission_ui.painted_rows()
+	ctx._current.text = "断言：委托板上真的画了 %d 行" % want_rows
+	if have_rows != want_rows:
+		return "期望 %d 行在树上，实际 %d 行" % [want_rows, have_rows]
 	return ""
 
 func op_assert_dialog(step: Array, ctx: Object) -> String:

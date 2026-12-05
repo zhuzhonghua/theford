@@ -15,6 +15,7 @@ const OPS := {
 	"click-hud-button": "op_click_hud_button",
 	"click-panel-close": "op_click_panel_close",
 	"craft": "op_craft",
+	"commission": "op_commission",
 	"close-dialog": "op_close_dialog",
 	"story-skip": "op_story_skip",
 	"story-beat": "op_story_beat",
@@ -152,6 +153,26 @@ func op_craft(step: Array, ctx: Object) -> String:
 		return "打造面板没有打开"
 	ctx._current.text = "打造：%s" % str(step[1])
 	await ctx.main.craft_ui.craft(str(step[1]))
+	await ctx._pause(0.5)
+	return ""
+
+func op_commission(step: Array, ctx: Object) -> String:
+	# Click the board row's button through the panel's own accept/claim path.
+	if step.size() < 3:
+		return "commission 需要 id 与 accept|claim"
+	if ctx.main.commission_ui == null or not ctx.main.commission_ui.is_open:
+		return "委托板没有打开"
+	var commission_id := str(step[1])
+	var action := str(step[2])
+	ctx._current.text = "委托板：%s %s" % [action, commission_id]
+	if action == "accept":
+		await ctx.main.commission_ui.accept(commission_id)
+	elif action == "claim":
+		await ctx.main.commission_ui.claim(commission_id)
+	elif action == "drop":
+		await ctx.main.commission_ui.drop(commission_id)
+	else:
+		return "commission 的动作只能是 accept|claim|drop"
 	await ctx._pause(0.5)
 	return ""
 

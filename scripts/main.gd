@@ -34,6 +34,7 @@ const MechHud := preload("res://scripts/mech_hud.gd")
 const BagPanel := preload("res://scripts/bag_panel.gd")
 const ContainerPanel := preload("res://scripts/container_panel.gd")
 const CraftPanel := preload("res://scripts/craft_panel.gd")
+const CommissionPanel := preload("res://scripts/commission_panel.gd")
 const GameOver := preload("res://scripts/game_over.gd")
 const QuestPanel := preload("res://scripts/quest_panel.gd")
 const VolumePanel := preload("res://scripts/volume_panel.gd")
@@ -71,6 +72,7 @@ var mech: MechHud = null
 var bag_ui: BagPanel = null
 var container_ui: ContainerPanel = null
 var craft_ui: CraftPanel = null
+var commission_ui: CommissionPanel = null
 var game_over_ui: GameOver = null
 var quest_ui: QuestPanel = null
 var volume_ui: VolumePanel = null
@@ -150,6 +152,9 @@ func _ready() -> void:
 	craft_ui = CraftPanel.new()
 	add_child(craft_ui)
 	craft_ui.setup_with_main(font, self)
+	commission_ui = CommissionPanel.new()
+	add_child(commission_ui)
+	commission_ui.setup_with_main(font, self)
 	game_over_ui = GameOver.new()
 	add_child(game_over_ui)
 	game_over_ui.setup(font, _restart_game)
@@ -185,6 +190,7 @@ func _ready() -> void:
 		"status": status_panel, "log": log_panel, "map": map_panel,
 		"help": help_panel, "bag": bag_ui, "quest": quest_ui,
 		"volume": volume_ui, "story": story_ui, "craft": craft_ui,
+		"commission": commission_ui,
 		"game-over": game_over_ui, "start": start_menu,
 	}
 	hud_bar = HudBar.new()

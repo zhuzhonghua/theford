@@ -73,6 +73,8 @@ func update_verb_hint() -> void:
 								hint = "E 阅读木牌"
 							elif itype == "fixture/container/chest":
 								hint = "E 打开箱子"
+							elif itype == "fixture/board":
+								hint = "E 看委托"
 							elif inter == "winch":
 								hint = "E 查看渡船" if _fact_true("ford.ferry-open") else "E 接缆绳"
 							elif inter == "axun":
@@ -570,7 +572,7 @@ func _poll_react_events() -> void:
 func note_react_event(event: String, detail: String = "") -> void:
 	if _react_suppressed or _react_busy or not Game.booted:
 		return
-	if Modals.is_modal_open() or main.map_transitioning():
+	if Modals.is_modal_open() or map_transitioning():
 		return
 	if Time.get_ticks_msec() - _react_last_ms < REACT_COOLDOWN_MS:
 		return

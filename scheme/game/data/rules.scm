@@ -74,6 +74,14 @@
       (host = (table (type = 'fixture/mortar)))
       (tree = '(do (craft (station mortar)))))
 
+    ;; ---- notice board: E opens the commission board ------------------------
+    ;; Like a station: Scheme owns the day's offers and the player's accepted
+    ;; jobs, the panel only paints rows and sends accept/claim back.
+    (fixture/board-commissions
+      (on = "impulse/handle")
+      (host = (table (type = 'fixture/board)))
+      (tree = '(do (board))))
+
     ;; ---- sign: E reads the board -----------------------------------------
     ;; The text is per-instance data (props/text) supplied by the map, so the
     ;; same rule works for any number of signs.

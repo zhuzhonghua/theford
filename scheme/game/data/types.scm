@@ -227,6 +227,12 @@
       (sprite = "fixture:sign")
       (props = (table
                  (handsRange = 2))))
+    ;; The village notice board posts the day's commissions. It is a station
+    ;; fixture, not a readable sign: E opens the commission panel and the day's
+    ;; rows come from commission.scm.
+    (fixture/board
+      (name = "委托板")
+      (tags = '("wooden" "board" "workbench")))
     ;; Clues are authored interactables for the three-act story. They carry no
     ;; collision; E on one fires the same handle event as a sign.
     (fixture/clue

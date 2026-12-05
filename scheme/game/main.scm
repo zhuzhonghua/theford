@@ -40,6 +40,10 @@
 ;;   game:close-container id    (containers.scm) dismiss the container panel
 ;;   game:recipes station       (craft.scm) station name + recipe rows for the panel
 ;;   game:craft recipe station  (craft.scm) consume makeup, add the product
+;;   game:commissions           (commission.scm) board day + rows
+;;   game:commission-accept id  (commission.scm) take today's job
+;;   game:commission-claim id   (commission.scm) deliver items, pay out
+;;   game:commission-drop id    (commission.scm) give an accepted job back
 ;;   game:drain-effects         (rules.scm) effects queued by tick hooks
 ;;   game:hp                    (combat.scm) player (hp max-hp down?) for hearts
 ;;   game:creature-bite c t     (combat.scm) a creature bites a target via the rules
@@ -75,6 +79,7 @@
 ;;   data/dialogue.scm shared talk text: topic labels, utterances, prompt template
 ;;   data/rumor.scm    which line may be retold by which villager, and how
 ;;   data/quests.scm  quest definitions: objectives + stages + rewards (two chains)
+;;   data/commissions.scm  notice-board pool: repeating daily jobs + rewards
 ;;   data/progress.scm  growth curve: xp threshold -> level / max hp / swing power
 ;;   data/creature-levels.scm  wild creature level curve + affix multipliers
 ;;   data/people.scm  roster: names, personas, canned lines, schedules (see npcs.scm)
@@ -113,6 +118,7 @@
 (require "game.data.reactions")
 (require "game.data.rumor")
 (require "game.data.quests")
+(require "game.data.commissions")
 (require "game.time")
 (require "game.llm")
 (require "game.map-text")
@@ -120,6 +126,7 @@
 (require "game.progress")
 (require "game.creature-level")
 (require "game.quest")
+(require "game.commission")
 (require "game.story")
 (require "game.talk")
 (require "game.entities")
@@ -181,6 +188,7 @@
     "game.data.reactions"
     "game.data.rumor"
     "game.data.quests"
+    "game.data.commissions"
     "game.data.people"
     "game.data.rules"
     "game.data.mod"
@@ -207,6 +215,7 @@
   (report-schedule-problems)
   (progress:reset!)
   (reset-quest!)
+  (reset-commissions!)
   (reset-talk!)
   ;; Place names belong to this boot's data set; reload forgets them.
   (reset-map-text!)

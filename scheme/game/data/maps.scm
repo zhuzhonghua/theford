@@ -31,7 +31,7 @@
       (music = "village")
       (scene = "scenes/world.tscn")
       (anchors = '("herb-garden" "apothecary-stand" "mortar-stand" "herb-1" "herb-2" "herb-3" "herb-4" "herb-5" "herb-6"
-                   "inn" "inn-yard" "riverbank" "village-square"
+                   "inn" "inn-yard" "riverbank" "village-square" "board-stand"
                    "smith-home" "apothecary-home" "innkeeper-home" "smithy-door"
                    "river-mud" "rope-end" "winch" "axun-stand" "axun-spot"
                    "ore-1" "ore-2" "ore-3" "grove-gate" "ferry-stele"))

@@ -34,11 +34,12 @@
 ;;   (killed)                         — host dies by its type data: drop loot, award xp,
 ;;                                      print the death line, poof, then despawn
 ;;   (craft (station anvil))          — open the station's crafting panel
+;;   (board)                          — open the notice board's commission panel
 ;;
 ;; Effects are returned as plain data for Godot:
 ;;   ("hit" id power hp) ("transform" id type) ("spawn" type at-id)
 ;;   ("vfx" id fx) ("log" text) ("container" id "open"|"closed")
-;;   ("despawn" id) ("craft" station)
+;;   ("despawn" id) ("craft" station) ("board" "open")
 ;; Nothing here decides presentation; Godot renders the list.
 
 (require "game.util")
@@ -329,6 +330,7 @@
           ((eq? op 'despawn) (do-despawn args roles))
           ((eq? op 'killed) (do-killed args roles))
           ((eq? op 'craft) (do-craft args))
+          ((eq? op 'board) (do-board))
           (else
            (error (string-append "unknown effect op: "
                                  (symbol->string op)))))))
@@ -406,6 +408,12 @@
   (let ((station (arg1 args 'station #f)))
     (when station
       (push-effect "craft" station))))
+
+;; The notice board is a station too: the panel asks commission.scm for the
+;; day's rows, so the effect carries no data beyond the open marker. Effect
+;; tuples need a payload (the bus skips single-element tuples), hence "open".
+(define (do-board)
+  (push-effect "board" "open"))
 
 (define (do-log args roles params)
   (let ((text (resolve-value (arg1 args 'text "") roles params)))

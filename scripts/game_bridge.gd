@@ -339,6 +339,8 @@ const REFRESH_TRIGGERS := {
 	# A swing can kill a creature, and a kill grants xp; without a quests view
 	# the growth numbers (xp float, level-up card) would only catch up later.
 	"game:use": true,
+	# Claiming a commission pays xp, so the HUD/growth view must refresh too.
+	"game:commission-claim": true,
 }
 
 func _absorb(fn: String, result: Variant) -> void:

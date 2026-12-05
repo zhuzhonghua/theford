@@ -24,6 +24,7 @@ func register_all() -> void:
 	Effects.register("mod-request", _effect_mod_request)
 	Effects.register("read-request", _effect_read_request)
 	Effects.register("craft", _effect_craft)
+	Effects.register("board", _effect_board)
 
 ## An event with no authored rule asks the mod layer for a patch. Generation is
 ## async; the bus fires handlers without waiting, so the game keeps running.
@@ -44,6 +45,11 @@ func _effect_craft(args: Array) -> void:
 	if args.is_empty() or main.craft_ui == null:
 		return
 	main.craft_ui.open(str(args[0]))
+
+## E on the notice board: the panel pulls the day's rows from commission.scm.
+func _effect_board(_args: Array) -> void:
+	if main.commission_ui != null:
+		main.commission_ui.open()
 
 ## --- effect adapters: (payload args) -> the existing render helpers -----------
 

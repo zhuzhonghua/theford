@@ -2479,6 +2479,41 @@ metadata/entity_type = "fixture/stele"
 metadata/entity_tags = ["stone", "readable", "ferry"]
 metadata/entity_props = [["text", "渡口石碑：字迹被雨水洗得看不清了。"]]
 
+[node name="CommissionBoard" type="Node2D" parent="." groups=["interactable"]]
+position = Vector2(552, 264)
+metadata/entity_id = "board:village"
+metadata/entity_type = "fixture/board"
+metadata/entity_tags = ["wooden", "board"]
+
+[node name="Post" type="Polygon2D" parent="CommissionBoard"]
+position = Vector2(-3, 8)
+polygon = PackedVector2Array(0, 0, 6, 0, 6, 16, 0, 16)
+color = Color(0.42, 0.27, 0.15, 1)
+
+[node name="Frame" type="Polygon2D" parent="CommissionBoard"]
+polygon = PackedVector2Array(-18, -20, 18, -20, 18, 8, -18, 8)
+color = Color(0.33, 0.2, 0.11, 1)
+
+[node name="Paper" type="Polygon2D" parent="CommissionBoard"]
+polygon = PackedVector2Array(-14, -17, 14, -17, 14, 4, -14, 4)
+color = Color(0.94, 0.86, 0.68, 1)
+
+[node name="Line1" type="Polygon2D" parent="CommissionBoard"]
+polygon = PackedVector2Array(-10, -13, 10, -13, 10, -11, -10, -11)
+color = Color(0.36, 0.25, 0.15, 0.9)
+
+[node name="Line2" type="Polygon2D" parent="CommissionBoard"]
+polygon = PackedVector2Array(-10, -8, 10, -8, 10, -6, -10, -6)
+color = Color(0.36, 0.25, 0.15, 0.9)
+
+[node name="Line3" type="Polygon2D" parent="CommissionBoard"]
+polygon = PackedVector2Array(-10, -3, 4, -3, 4, -1, -10, -1)
+color = Color(0.36, 0.25, 0.15, 0.9)
+
+[node name="Seal" type="Polygon2D" parent="CommissionBoard"]
+polygon = PackedVector2Array(6, -4, 11, -4, 11, 1, 6, 1)
+color = Color(0.72, 0.2, 0.16, 1)
+
 [node name="Anchors" type="Node2D" parent="."]
 
 [node name="smithy-door" type="Marker2D" parent="Anchors"]
@@ -2519,6 +2554,9 @@ position = Vector2(376, 424)
 
 [node name="village-square" type="Marker2D" parent="Anchors"]
 position = Vector2(376, 232)
+
+[node name="board-stand" type="Marker2D" parent="Anchors"]
+position = Vector2(552, 280)
 
 [node name="smith-home" type="Marker2D" parent="Anchors"]
 position = Vector2(88, 56)
