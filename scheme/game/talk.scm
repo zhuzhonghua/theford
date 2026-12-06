@@ -23,6 +23,7 @@
 (require "game.map-text")
 (require "game.life")
 (require "game.relation")
+(require "game.economy")
 
 ;; ---- topic menu per NPC, depending on its quest's state ---------------------
 ;; The quest giver's menu comes from the current stage's data (the accepted
@@ -37,10 +38,16 @@
   (let* ((qid (quest-for-npc npc))
          (menu (or (and qid (qtopics qid)) *default-topics*))
          (carried (number->string
-                    (if qid (qobjective-carried qid) (ore-carried)))))
-    (map (lambda (p)
-           (cons (car p) (string-replace-all (cdr p) "{carried}" carried)))
-         menu)))
+                    (if qid (qobjective-carried qid) (ore-carried))))
+         (base (map (lambda (p)
+                      (cons (car p)
+                            (string-replace-all (cdr p) "{carried}" carried)))
+                    menu)))
+    ;; Shopkeepers keep their quest menu intact; trading is one extra choice
+    ;; at the end, so a villager with a story chain still leads with the plot.
+    (if (shopkeeper? npc)
+        (append base (list (cons 'trade "看看货 / 做点生意")))
+        base)))
 
 ;; The bridge passes topics back as symbols; strings also tolerated.
 (define (topic-key t)

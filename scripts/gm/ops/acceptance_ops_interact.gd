@@ -17,6 +17,9 @@ const OPS := {
 	"click-panel-close": "op_click_panel_close",
 	"craft": "op_craft",
 	"commission": "op_commission",
+	"shop": "op_shop",
+	"shop-buy": "op_shop_buy",
+	"shop-sell": "op_shop_sell",
 	"close-dialog": "op_close_dialog",
 	"story-skip": "op_story_skip",
 	"story-beat": "op_story_beat",
@@ -197,6 +200,40 @@ func op_commission(step: Array, ctx: Object) -> String:
 		await ctx.main.commission_ui.drop(commission_id)
 	else:
 		return "commission 的动作只能是 accept|claim|drop"
+	await ctx._pause(0.5)
+	return ""
+
+## Open a shop without the dialogue detour; the real topic path is exercised
+## by `topic trade` after `talk-to-npc <id>`.
+func op_shop(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "shop 需要 npc id"
+	if ctx.main.shop_ui == null:
+		return "商店面板不可用"
+	ctx._current.text = "打开货摊：" + str(step[1])
+	if ctx.main.shop_ui.is_open:
+		ctx.main.shop_ui.close()
+	ctx.main.shop_ui.open(str(step[1]))
+	await ctx._pause(0.5)
+	return ""
+
+func op_shop_buy(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "shop-buy 需要物品 id"
+	if ctx.main.shop_ui == null or not ctx.main.shop_ui.is_open:
+		return "货摊没有打开"
+	ctx._current.text = "买入：" + str(step[1])
+	await ctx.main.shop_ui.buy(str(step[1]))
+	await ctx._pause(0.5)
+	return ""
+
+func op_shop_sell(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "shop-sell 需要物品 id"
+	if ctx.main.shop_ui == null or not ctx.main.shop_ui.is_open:
+		return "货摊没有打开"
+	ctx._current.text = "卖出：" + str(step[1])
+	await ctx.main.shop_ui.sell(str(step[1]))
 	await ctx._pause(0.5)
 	return ""
 

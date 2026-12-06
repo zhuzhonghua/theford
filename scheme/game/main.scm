@@ -44,6 +44,11 @@
 ;;   game:commission-accept id  (commission.scm) take today's job
 ;;   game:commission-claim id   (commission.scm) deliver items, pay out
 ;;   game:commission-drop id    (commission.scm) give an accepted job back
+;;   game:coins                 (economy.scm) the coin purse, for the HUD
+;;   game:shop npc-id           (economy.scm) shop title + price rows for one villager
+;;   game:buy / game:sell npc-id type n (economy.scm) pay / earn, with bag checks
+;;   game:economy-audit         (economy.scm) prove buy→craft→sell never pays
+;;   game:debug-coins n         (economy.scm) deterministic coins (GM/acceptance)
 ;;   game:drain-effects         (rules.scm) effects queued by tick hooks
 ;;   game:hp                    (combat.scm) player (hp max-hp down?) for hearts
 ;;   game:creature-bite c t     (combat.scm) a creature bites a target via the rules
@@ -88,6 +93,7 @@
 ;;   data/quests.scm  quest definitions: objectives + stages + rewards (plot chains)
 ;;   data/quest-templates.scm  side-quest pool: one row per one-off job
 ;;   data/commissions.scm  notice-board pool: repeating daily jobs + rewards
+;;   data/economy.scm  item base prices, shop lists, discount tiers, start coins
 ;;   data/progress.scm  growth curve: xp threshold -> level / max hp / swing power
 ;;   data/creature-levels.scm  wild creature level curve + affix multipliers
 ;;   data/people.scm  roster: names, personas, canned lines, schedules (see npcs.scm)
@@ -108,6 +114,7 @@
 ;;   time.scm   clock + weather: tick counter, calendar, seeded weather, PRNG
 ;;   life.scm   today's village event: deterministic cast, one line per day
 ;;   relation.scm  how well the player knows each villager: counter -> tier
+;;   economy.scm   coin purse, shop trades, discount, no-arbitrage audit
 ;;   talk.scm   topic menu, greetings, prompt building, learned lines
 ;;   story.scm  story/fact engine: when -> say/fact/scene, seen.*, invariants
 ;;   save.scm   snapshot / restore of run-time state (host writes it to disk)
@@ -129,6 +136,7 @@
 (require "game.data.rumor")
 (require "game.data.quests")
 (require "game.data.commissions")
+(require "game.data.economy")
 (require "game.time")
 (require "game.llm")
 (require "game.map-text")
@@ -140,6 +148,7 @@
 (require "game.story")
 (require "game.life")
 (require "game.relation")
+(require "game.economy")
 (require "game.talk")
 (require "game.entities")
 (require "game.rules")
@@ -207,6 +216,7 @@
     "game.data.quest-templates"
     "game.data.quests"
     "game.data.commissions"
+    "game.data.economy"
     "game.data.people"
     "game.data.rules"
     "game.data.mod"
@@ -234,6 +244,8 @@
   (progress:reset!)
   (reset-quest!)
   (reset-commissions!)
+  ;; Coins are run-time state like the bag: a hot reload starts a fresh purse.
+  (reset-economy!)
   (reset-talk!)
   ;; Today's village event belongs to this boot's data set (place names and the
   ;; day it was made for); a reload forgets it and asks again.

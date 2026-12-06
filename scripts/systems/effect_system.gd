@@ -25,6 +25,7 @@ func register_all() -> void:
 	Effects.register("read-request", _effect_read_request)
 	Effects.register("craft", _effect_craft)
 	Effects.register("board", _effect_board)
+	Effects.register("shop", _effect_shop)
 
 ## An event with no authored rule asks the mod layer for a patch. Generation is
 ## async; the bus fires handlers without waiting, so the game keeps running.
@@ -50,6 +51,13 @@ func _effect_craft(args: Array) -> void:
 func _effect_board(_args: Array) -> void:
 	if main.commission_ui != null:
 		main.commission_ui.open()
+
+## The trade choice comes from Scheme's topic menu; the panel reads all prices
+## back from Scheme, so no merchant state lives in Godot.
+func _effect_shop(args: Array) -> void:
+	if args.is_empty() or main.shop_ui == null:
+		return
+	main.shop_ui.open(str(args[0]))
 
 ## --- effect adapters: (payload args) -> the existing render helpers -----------
 

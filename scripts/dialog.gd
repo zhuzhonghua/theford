@@ -585,6 +585,13 @@ func _layout_menu() -> void:
 	_menu.visible = count > 0
 
 func _choose(topic: String) -> void:
+	# Trading is a UI action, not a conversation turn: Scheme only offers this
+	# choice to shopkeepers, and the panel asks Scheme for every price and
+	# performs every transaction. No LLM call, no relation gain, no wait.
+	if topic == "trade":
+		close()
+		Effects.dispatch([["shop", _npc_id]])
+		return
 	_clear_menu()
 	_stream_live = true
 	_stream_buf = ""

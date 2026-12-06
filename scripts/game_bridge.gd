@@ -48,6 +48,7 @@ var booted := false
 var snapshot := {
 	"quest_text": "",
 	"carried": 0,
+	"coins": 0,          # 铜钱 (game:coins / game:shop / game:buy / game:sell)
 	"xp": 0,             # shared player experience counter (game:quests)
 	"level": 1,          # derived level from the xp curve (game:quests)
 	"xp_in_level": 0,    # xp earned inside the current level
@@ -298,6 +299,7 @@ func _on_ready(m: Dictionary) -> void:
 		push_error("[scmllama] Scheme bootstrap failed: " + vm_error)
 	elif not use_llm:
 		push_error("[TheFord] 模型加载失败：无法进入游戏（检查 models/ 或 THEFORD_MODEL）")
+	send("game:coins")
 	emit_signal("bridge_ready", use_llm)
 
 ## engine-info = (model-desc use-llm? llama.cpp-version ai-quality); the same
@@ -330,6 +332,7 @@ const ABSORBERS := {
 	"game:transfer": "_absorb_container",
 	"game:close-container": "_absorb_close_container",
 	"game:hp": "_absorb_hp", "game:story-status": "_absorb_story",
+	"game:coins": "_absorb_coins", "game:shop": "_absorb_shop",
 }
 ## Anything that can move an objective refreshes the log on the next batch,
 ## even with the clock paused (GM `speed 0` in acceptance scripts).
@@ -349,6 +352,10 @@ func _absorb(fn: String, result: Variant) -> void:
 		call(method, result)
 	if REFRESH_TRIGGERS.has(fn):
 		send("game:quests")
+	# Trades change the purse but not xp; refresh coins through the same
+	# cheap reply the HUD reads at boot, even with the clock paused.
+	if fn == "game:buy" or fn == "game:sell":
+		send("game:coins")
 
 func _absorb_status(result: Variant) -> void:
 	if result is Array and result.size() == 6:
@@ -364,6 +371,16 @@ func _absorb_talk(result: Variant) -> void:
 		var learned: bool = result.size() >= 4 and bool(result[3])
 		_store_turn(result[4], learned)
 
+func _absorb_coins(result: Variant) -> void:
+	if result is int:
+		snapshot["coins"] = int(result)
+		snapshot_changed.emit()
+
+## game:shop also carries the purse, so opening a panel refreshes the HUD.
+func _absorb_shop(result: Variant) -> void:
+	if result is Array and result.size() >= 1:
+		_absorb_coins(result[0])
+
 func _clear_turn() -> void:
 	snapshot["last_turn"] = {}
 	snapshot["container"] = {}
@@ -374,6 +391,7 @@ func _absorb_reload(result: Variant) -> void:
 	# as a level-up (or a level-down) announcement.
 	_level_sync = -1
 	_absorb_status(result)
+	send("game:coins")
 	# Even an unchanged status needs a repaint: last_turn was cleared.
 	snapshot_changed.emit()
 
@@ -387,6 +405,7 @@ func _absorb_load(result: Variant) -> void:
 	# The quest log carries the restored level; with a paused clock nothing else
 	# would ask for it, so the HUD would keep showing the pre-load level.
 	send("game:quests")
+	send("game:coins")
 	snapshot_changed.emit()
 
 func _absorb_engine(result: Variant) -> void:

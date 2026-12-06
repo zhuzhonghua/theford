@@ -102,6 +102,14 @@ const COMMAND_GROUPS: Array = [
 					{"usage": "bag", "desc": "切换背包面板", "example": "bag"},
 					{"usage": "bag open / bag close", "desc": "明确打开 / 关闭", "example": "bag open"},
 				]},
+			{"verb": "coin", "usage": "coin [文数]", "desc": "查看 / 设定铜钱（经济验收用）", "example": "coin 100",
+				"detail": "钱数只存在 economy.scm 的存档槽里；买卖价格与交易判定都归 Scheme。",
+				"subs": [
+					{"usage": "coin", "desc": "查看钱袋", "example": "coin"},
+					{"usage": "coin 100", "desc": "把铜钱设为 100 文", "example": "coin 100"},
+				]},
+			{"verb": "shop", "usage": "shop [npc-id]", "desc": "打开商贩货摊（默认张掌柜）", "example": "shop merchant",
+				"detail": "四位商贩：innkeeper / apothecary / smith / merchant；货单与价格全从 Scheme 读。"},
 		],
 	},
 	{
@@ -303,6 +311,8 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"save": return await _save_game()
 		"loadgame": return await _load_game()
 		"bag": return _bag(rest)
+		"coin": return await _coin(rest)
+		"shop": return await _shop_command(rest)
 		"quest": return _quest(rest)
 		"volume": return await _volume(rest)
 		"quality": return await _quality(rest)
@@ -715,6 +725,22 @@ func _mod(args: PackedStringArray) -> String:
 		_mod_dev = (load(path) as Script).new()
 		_mod_dev.setup(main)
 	return await _mod_dev.handle(args)
+
+func _coin(args: PackedStringArray) -> String:
+	if args.is_empty():
+		var n: Variant = await Game.call_async("game:coins", [])
+		return "钱袋：%d 文" % int(n)
+	var amount := maxi(0, int(args[0]))
+	var result: Variant = await Game.call_async("game:debug-coins", [amount])
+	return "钱袋设为 %d 文" % int(result)
+
+func _shop_command(args: PackedStringArray) -> String:
+	var npc := "innkeeper" if args.is_empty() else str(args[0]).to_lower()
+	var view: Variant = await Game.call_async("game:shop", [npc])
+	if not (view is Array) or str(view[1]) == "":
+		return "没有这位商贩：%s" % npc
+	Effects.dispatch([["shop", npc]])
+	return "打开货摊：%s" % str(view[1])
 
 func _give(args: PackedStringArray) -> String:
 	if args.is_empty():

@@ -49,6 +49,11 @@
     (list "press" "I")
     (list "assert-panel" "closed")
     (list "note" "血满了，走回河边找刚才那只史莱姆 PK" "2.4")
+    ;; The slime can wander a few tiles while the player is healing; one
+    ;; approach may stop just outside its 64px sight. Re-acquire it before
+    ;; asserting the second bite so this step measures damage, not luck.
+    (list "walk-to-creature")
+    (list "wait" "1.2")
     (list "walk-to-creature")
     (list "wait" "1.6")
     (list "assert-hp-at-most" "9")

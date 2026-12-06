@@ -83,6 +83,7 @@ func refresh() -> void:
 	_row(holder, "位置", str(s.get("story_place", "")))
 	_row(holder, "背包", "%d / %d 格" % [
 			int(s.get("bag_slots", 0)), int(s.get("bag_capacity", 30))])
+	_row(holder, "钱袋", "%d 文" % int(s.get("coins", 0)))
 	_row(holder, "手持", str(s.get("held", "")))
 	var quality := str(s.get("ai_quality", "medium"))
 	_row(holder, "AI", "%s（%s）" % [str(AI_NAMES.get(quality, quality)),

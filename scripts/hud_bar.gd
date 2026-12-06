@@ -217,9 +217,9 @@ func refresh() -> void:
 	var xp_text := "经验 %d（满级）" % int(s.get("xp", 0))
 	if xp_need > 0:
 		xp_text = "经验 %d/%d" % [int(s.get("xp_in_level", 0)), xp_need]
-	_vitals.text = "Lv.%d  ♥ %d/%d  %s  %s" % [
+	_vitals.text = "Lv.%d  ♥ %d/%d  %s  %d文  %s" % [
 			level, int(s.get("hp", 10)), int(s.get("max_hp", 10)),
-			xp_text, str(s.get("held", "空手"))]
+			xp_text, int(s.get("coins", 0)), str(s.get("held", "空手"))]
 	if _mini != null:
 		_mini.refresh()
 

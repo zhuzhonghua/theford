@@ -84,6 +84,12 @@ const OPS := {
 	"assert-ui-panel": "op_assert_ui_panel",
 	"assert-close-even": "op_assert_close_even",
 	"assert-gm-catalog": "op_assert_gm_catalog",
+	"assert-coins": "op_assert_coins",
+	"assert-shop": "op_assert_shop",
+	"assert-shop-price": "op_assert_shop_price",
+	"assert-shop-status": "op_assert_shop_status",
+	"assert-shop-topic": "op_assert_shop_topic",
+	"assert-economy-audit": "op_assert_economy_audit",
 	"assert-log-panel-text": "op_assert_log_panel_text",
 	"assert-map-panel-items": "op_assert_map_panel_items",
 	"assert-world-map": "op_assert_world_map",
@@ -1997,6 +2003,110 @@ func op_assert_creature_tier(step: Array, ctx: Object) -> String:
 			return "等级/词缀期望 %d/%s，实际 %d/%s" % [want_lv, want_af, got_lv, got_af]
 		return ""
 	return "场上没有 %s 生物" % want_type
+
+## (assert-coins <n>) — Scheme 的钱袋，不是面板缓存。
+func op_assert_coins(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-coins 需要文数"
+	var view: Variant = await Game.call_async("game:coins", [])
+	var have := int(view) if view is int or view is float else -1
+	ctx._current.text = "断言：钱袋 %d 文" % int(step[1])
+	if have != int(step[1]):
+		return "铜钱期望 %d，实际 %d" % [int(step[1]), have]
+	return ""
+
+## (assert-shop <npc> [painted-rows]) — 面板真的画出了 Scheme 返回的货单。
+func op_assert_shop(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-shop 需要 npc id"
+	var npc := str(step[1])
+	if ctx.main.shop_ui == null or not ctx.main.shop_ui.is_open:
+		return "货摊面板没有打开"
+	var view: Variant = await Game.call_async("game:shop", [npc])
+	if not (view is Array and view.size() >= 4):
+		return "没有这位商贩：" + npc
+	var rows: Array = view[3] if view[3] is Array else []
+	var painted: int = ctx.main.shop_ui.painted_rows()
+	ctx._current.text = "断言：%s 货单 %d 行（画出 %d 行）" % [npc, rows.size(), painted]
+	if step.size() >= 3 and painted != int(step[2]):
+		return "货摊画出 %d 行，期望 %d 行" % [painted, int(step[2])]
+	if painted != rows.size():
+		return "货摊画出 %d 行，Scheme 货单有 %d 行" % [painted, rows.size()]
+	return ""
+
+## (assert-shop-price <npc> <item> <buy> <sell> [可买 yes|no] [可卖 yes|no])
+## 单价由 Scheme 推导；后两个可选参数锁住按钮态，防止货单两边不一致。
+func op_assert_shop_price(step: Array, ctx: Object) -> String:
+	if step.size() < 5:
+		return "assert-shop-price 需要 npc / 物品 / 买价 / 卖价"
+	var view: Variant = await Game.call_async("game:shop", [str(step[1])])
+	if not (view is Array and view.size() >= 4):
+		return "没有这位商贩：" + str(step[1])
+	var found: Array = []
+	for row in view[3]:
+		if row is Array and row.size() >= 8 and str(row[0]) == str(step[2]):
+			found = row
+			break
+	if found.is_empty():
+		return "货单上没有 " + str(step[2])
+	ctx._current.text = "断言：%s 买 %d 卖 %d" % [str(step[2]), int(found[3]), int(found[4])]
+	if int(found[3]) != int(step[3]) or int(found[4]) != int(step[4]):
+		return "%s 价格期望 %d/%d，实际 %d/%d" % [str(step[2]), int(step[3]),
+				int(step[4]), int(found[3]), int(found[4])]
+	if step.size() >= 7:
+		var want_buy := str(step[5]) == "yes"
+		var want_sell := str(step[6]) == "yes"
+		if bool(found[6]) != want_buy or bool(found[7]) != want_sell:
+			return "%s 按钮期望 买%s/卖%s，实际 买%s/卖%s" % [str(step[2]),
+					"yes" if want_buy else "no", "yes" if want_sell else "no",
+					"yes" if bool(found[6]) else "no",
+					"yes" if bool(found[7]) else "no"]
+	return ""
+
+## (assert-shop-status <文本片段>) — 面板必须把钱袋与当前折扣画出来。
+func op_assert_shop_status(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-shop-status 需要文本片段"
+	if ctx.main.shop_ui == null or not ctx.main.shop_ui.is_open:
+		return "货摊面板没有打开"
+	var text := str(ctx.main.shop_ui.status_text())
+	ctx._current.text = "断言：货摊状态含「%s」" % str(step[1])
+	if str(step[1]) not in text:
+		return "货摊状态「%s」不含「%s」" % [text, str(step[1])]
+	return ""
+
+## (assert-shop-topic <npc>) — 只有商贩的菜单里有「看看货」。
+func op_assert_shop_topic(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-shop-topic 需要 npc 与有/无"
+	var view: Variant = await Game.call_async("game:topics", [str(step[1])])
+	var has_trade := false
+	if view is Array:
+		for t in view:
+			if t is Array and str(t[0]) == "trade":
+				has_trade = true
+				break
+	var want := str(step[2]) == "yes"
+	ctx._current.text = "断言：%s 的生意话题 = %s" % [str(step[1]), str(step[2])]
+	if has_trade != want:
+		return "%s 的生意话题期望 %s，实际 %s" % [str(step[1]),
+				str(step[2]), "yes" if has_trade else "no"]
+	return ""
+
+## (assert-economy-audit [min-rows]) — 买原料→打造→卖成品不赚钱。
+func op_assert_economy_audit(step: Array, ctx: Object) -> String:
+	var view: Variant = await Game.call_async("game:economy-audit", [])
+	if not (view is Array):
+		return "经济审计不可用"
+	var min_rows := int(step[1]) if step.size() >= 2 else 1
+	ctx._current.text = "断言：%d 条配方全部无套利" % view.size()
+	if view.size() < min_rows:
+		return "审计只有 %d 行，期望至少 %d 行" % [view.size(), min_rows]
+	for row in view:
+		if row is Array and row.size() >= 4 and not bool(row[3]):
+			return "%s 存在买→做→卖套利（成品卖 %d，原料买 %d）" % [
+					str(row[0]), int(row[1]), int(row[2])]
+	return ""
 
 func op_assert_verb_hint(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
