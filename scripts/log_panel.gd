@@ -55,10 +55,22 @@ func _on_snapshot() -> void:
 func refresh() -> void:
 	if _text == null or main == null: return
 	var history: Array = main._log_history.duplicate()
-	if history.is_empty():
+	var pinned := str(main.today_life_line())
+	var lines: Array[String] = []
+	# Today's village news sits on top and is never aged out: the rolling
+	# history is a 20-line window, and this is the one line a player may come
+	# back for hours later. Plain text only — the label is not bbcode-safe here.
+	if pinned != "":
+		lines.append("【今日村中事】")
+		lines.append("· " + pinned)
+		lines.append("————————————")
+	for i in range(history.size() - 1, -1, -1):
+		var row := str(history[i])
+		# The pinned copy would otherwise show twice.
+		if pinned != "" and row.begins_with("今日村中事："):
+			continue
+		lines.append("· " + row)
+	if lines.is_empty():
 		_text.text = "（还没有消息）"
 		return
-	var lines: Array[String] = []
-	for i in range(history.size() - 1, -1, -1):
-		lines.append("· " + str(history[i]))
 	_text.text = "\n".join(lines)

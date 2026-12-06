@@ -121,6 +121,10 @@ var _entities := {}         # entity-id string -> Node2D node reference
 var _entity_types := {}     # entity-id string -> type id ("fixture/tree", ...)
 var last_used_id := ""      # entity targeted by the most recent F, for tests
 var _log_history: Array[String] = []
+## Today's village news, shown as a fixed row on top of the log panel. It is
+## kept out of _log_history on purpose: that list is a rolling 20, and the one
+## line a player may want to re-read hours later must not age out.
+var _life_pinned: String = ""
 var _verb_hint := ""
 var _effects_polling := false
 var _picked_scene_items := {}  # static pickups already taken, kept across map travel
@@ -370,6 +374,9 @@ func portal_position(id: String) -> Variant:
 func log_history() -> Array:
 	return _log_history.duplicate()
 
+func today_life_line() -> String:
+	return _life_pinned
+
 func portal_positions() -> Dictionary:
 	return _portals.duplicate()
 
@@ -378,9 +385,12 @@ func _close_container() -> void:
 	runtime._close_container()
 
 func _restart_game() -> void:
+	_life_pinned = ""
 	await runtime._restart_game()
 
 func _continue_game() -> void:
+	# A loaded save may be a different day; do not keep yesterday's line pinned.
+	_life_pinned = ""
 	await saver.continue_game()
 
 ## Godot callbacks only forward; key mappings and frame logic live in systems.

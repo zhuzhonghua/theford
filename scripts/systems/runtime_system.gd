@@ -565,6 +565,10 @@ func request_life_event(force := false) -> void:
 	if today == _life_announced:
 		return
 	_life_announced = today
+	# Pin it for the log panel: the rolling history would drop it after 20
+	# messages, and this is the one line worth re-reading later.
+	if main != null:
+		main._life_pinned = text
 	_log_line("今日村中事：" + text)
 
 ## ---- NPC reactions ----------------------------------------------------------
@@ -788,6 +792,8 @@ func reset_react() -> void:
 	_last_react_quests = {}
 	_last_life_day = -1
 	_life_announced = -1
+	if main != null:
+		main._life_pinned = ""
 	_life_busy = false
 	_react_busy = false
 	_react_last_ms = -1000000
