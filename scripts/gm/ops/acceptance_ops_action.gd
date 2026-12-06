@@ -34,6 +34,7 @@ const OPS := {
 	"mod-eval": "op_mod_eval",
 	"react": "op_react",
 	"life": "op_life",
+	"relation": "op_relation",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -462,6 +463,20 @@ func op_life(_step: Array, ctx: Object) -> String:
 	ctx._current.text = "今日村中事：请村里说一件小事"
 	await ctx.main.runtime.request_life_event(true)
 	await ctx._pause(0.4)
+	return ""
+
+## (relation <npc> <n>) — put a villager at an exact 交道 counter. A replay can
+## then stand one step below a tier and cross it with one real conversation,
+## instead of chatting four times just to reach the edge.
+func op_relation(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "relation 需要 npc 与次数"
+	var label: Variant = await Game.call_async("game:debug-set-relation",
+			[str(step[1]), int(step[2])])
+	if not (label is String):
+		return "relation 没有返回档位"
+	Game.send("game:people")
+	await ctx._pause(0.2)
 	return ""
 
 ## Dev-only capability probe: N constrained generations on the current model,

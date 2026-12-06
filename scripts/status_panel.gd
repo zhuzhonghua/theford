@@ -103,7 +103,11 @@ func refresh() -> void:
 	holder.add_child(U.label(_font, "村民近况", 20, U.GOLD))
 	for row in s.get("people", []):
 		if row is Array and row.size() >= 3:
-			_row(holder, str(row[0]), "%s · %s" % [str(row[1]), str(row[2])])
+			# 4th element is 熟识度, when the roster reports one.
+			var where := "%s · %s" % [str(row[1]), str(row[2])]
+			if row.size() >= 4 and str(row[3]) != "":
+				where += " · " + str(row[3])
+			_row(holder, str(row[0]), where)
 
 	var facts: Array = s.get("story_facts", [])
 	var notable: Array[String] = []

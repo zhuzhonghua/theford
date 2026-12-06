@@ -43,6 +43,8 @@ var _menu_gap := 14.0
 var is_open := false
 var _npc_id := ""
 var _base_name := ""
+## Display name without the 熟识度 suffix; the suffix is added per turn.
+var _raw_name := ""
 ## Small line-source tag inside the dialogue box. Shown even while recording
 ## (F1 mechanism HUD is hidden then), so the LLM's role stays visible on video.
 var _source_label: Label
@@ -277,6 +279,7 @@ func open_npc(npc: Node2D) -> void:
 	_npc_id = npc.npc_id
 	await _set_portrait(_npc_id)
 	_base_name = npc.display_name
+	_raw_name = npc.display_name
 	_name_label.text = _base_name
 	_source_base = ""
 	_set_source("")
@@ -297,6 +300,10 @@ func open_npc(npc: Node2D) -> void:
 	var line: String = "……"
 	if greet is Array and greet.size() >= 1:
 		line = str(greet[0])
+	# 4th element: 熟识度 tier. The name plate says how well the player knows
+	# this villager, so a new tier is readable the moment the panel opens.
+	if greet is Array and greet.size() >= 4:
+		_set_relation(str(greet[3]))
 	_type_out_free(line)
 	var topics: Variant = await Game.call_async("game:topics", [_npc_id])
 	if not is_open:
@@ -332,6 +339,7 @@ func open_lore(host: String, title: String, text: String) -> void:
 	_lore_mode = true
 	_npc_id = ""
 	_base_name = title
+	_raw_name = title
 	_name_label.text = title
 	_portrait.visible = false
 	_source_base = ""
@@ -387,6 +395,17 @@ func _lore_source_text(source: String) -> String:
 		"canned": return "叙述 · 预置"
 		"fallback": return "叙述 · 模型未产出"
 		_: return ""
+
+## 熟识度 tier on the name plate; "" leaves the plain display name.
+func _set_relation(tier: String) -> void:
+	if _raw_name == "":
+		return
+	_base_name = _raw_name if tier == "" else _raw_name + "（" + tier + "）"
+	_name_label.text = _base_name
+
+## Name plate text, including the tier suffix and the "记住了" marker.
+func name_text() -> String:
+	return _name_label.text
 
 ## Id of the npc currently being talked to, "" when the panel is closed.
 func current_npc_id() -> String:
@@ -585,6 +604,19 @@ func _choose(topic: String) -> void:
 		if out.size() >= 5 and out[4] is Array:
 			_source_base = _source_text(out[4])
 			_set_source(_source_base)
+		# 6th element: the tier after this turn (the exchange itself counts).
+		if out.size() >= 6:
+			_set_relation(str(out[5]))
+		# 7th element: the tier-up line, "" when the turn did not cross one.
+		# Crossing a tier is the one moment the player should notice, so it goes
+		# to the message stack (and the log panel) with the level-up sound.
+		if out.size() >= 7:
+			var up := str(out[6])
+			if up != "":
+				var host: Node = get_parent()
+				if host != null and host.runtime != null:
+					host.runtime._log_line(up)
+				Audio.play("levelup")
 	_stream_live = false
 	_stream_buf = ""
 	if learned:

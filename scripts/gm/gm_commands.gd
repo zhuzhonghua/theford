@@ -81,6 +81,12 @@ const COMMAND_GROUPS: Array = [
 				"detail": "事件：notice / tree-felled / map-enter / weather / quest。与真实反应共用 LLM + learned 缓存，不改变玩法状态。"},
 			{"verb": "bubble", "usage": "bubble [npc]", "desc": "强制最近/指定村民冒一句气泡", "example": "bubble",
 				"detail": "等价于 react notice [npc]；最省事的观察入口，不改变玩法状态。"},
+			{"verb": "relation", "usage": "relation [<npc-id> <次数>]", "desc": "查看 / 设定村民熟识度", "example": "relation",
+				"detail": "熟识度只由真的聊过几次与交掉的任务推进（生疏 0 / 熟识 4 / 亲近 12），决定对话 prompt 的语气与台词缓存分桶；这里直接设计数，用于观察不同档位的台词。",
+				"subs": [
+					{"usage": "relation", "desc": "列出十位住民的交道次数与档位", "example": "relation"},
+					{"usage": "relation smith 12", "desc": "把老王设到 12 次（亲近档）", "example": "relation smith 12"},
+				]},
 		],
 	},
 	{
@@ -253,10 +259,15 @@ func apply_overrides(rows: Array) -> Array:
 		return rows
 	var out: Array = []
 	for row in rows:
-		if row is Array and row.size() == 3:
+		if row is Array and row.size() >= 3:
 			var ov: Dictionary = overrides.get(str(row[0]), {})
 			if not ov.is_empty():
-				row = [row[0], ov.get("anchor", row[1]), ov.get("activity", row[2])]
+				var rewritten := [row[0], ov.get("anchor", row[1]), ov.get("activity", row[2])]
+				# Keep the 熟识度 label (4th element) so the status panel still
+				# shows the tier while a GM schedule override is active.
+				if row.size() >= 4:
+					rewritten.append(row[3])
+				row = rewritten
 		out.append(row)
 	return out
 
@@ -287,6 +298,7 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"talk": return await _talk(rest)
 		"react": return await _react(rest)
 		"bubble": return await _bubble(rest)
+		"relation": return await _relation(rest)
 		"reload": return await _reload()
 		"save": return await _save_game()
 		"loadgame": return await _load_game()
@@ -412,7 +424,7 @@ func _weather(args: PackedStringArray) -> String:
 func _people() -> String:
 	var lines: PackedStringArray = []
 	for row in Game.snapshot.get("people", []):
-		if not (row is Array and row.size() == 3):
+		if not (row is Array and row.size() >= 3):
 			continue
 		var id := str(row[0])
 		var at := str(row[1])
@@ -523,6 +535,25 @@ func _bubble(args: PackedStringArray) -> String:
 	return "%s（%s）：%s" % [
 		str(bubble.get("npc", "")), str(bubble.get("source", "")),
 		str(bubble.get("text", ""))]
+
+## 熟识度：只读列表 / 直接设定。计数只由对话与交任务推进，这里给作者与验收
+## 一个确定的起点（设定档位是为了听到不同语气的台词）。
+func _relation(args: PackedStringArray) -> String:
+	if args.is_empty():
+		var rows: Variant = await Game.call_async("game:relations", [])
+		var parts: Array[String] = []
+		if rows is Array:
+			for row in rows:
+				if row is Array and row.size() >= 4:
+					parts.append("%s %s %d次·%s" % [str(row[0]), str(row[1]),
+							int(row[2]), str(row[3])])
+		return "熟识度：%s" % ("；".join(parts) if not parts.is_empty() else "（无住民）")
+	if args.size() < 2:
+		return "用法：relation [<npc-id> <次数>]"
+	var label: Variant = await Game.call_async("game:debug-set-relation",
+			[args[0].to_lower(), int(args[1])])
+	Game.send("game:people")
+	return "%s 交道次数设为 %s → %s" % [args[0], args[1], str(label)]
 
 func _reload() -> String:
 	overrides.clear()

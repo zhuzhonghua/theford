@@ -56,6 +56,9 @@
 ;;   game:debug-set-narrate-line line (talk.scm) stub narration for acceptance
 ;;   game:react event npc detail  (talk.scm) one spontaneous line + source
 ;;   game:life                  (life.scm) today's village event + source + cast
+;;   game:relation npc-id        (relation.scm) (count label hint) for one villager
+;;   game:relations             (relation.scm) (id display count label) per villager
+;;   game:debug-set-relation id n (relation.scm) put a villager at a counter (GM)
 ;;   game:debug-set-life-line line (life.scm) stub today's event for acceptance
 ;;   game:debug-life-prompt     (life.scm) the event prompt, without running the model
 ;;   game:debug-react-prompt event npc detail (talk.scm) the reaction prompt, no model
@@ -104,6 +107,7 @@
 ;;   progress.scm  player growth: xp -> level -> max hp / swing power
 ;;   time.scm   clock + weather: tick counter, calendar, seeded weather, PRNG
 ;;   life.scm   today's village event: deterministic cast, one line per day
+;;   relation.scm  how well the player knows each villager: counter -> tier
 ;;   talk.scm   topic menu, greetings, prompt building, learned lines
 ;;   story.scm  story/fact engine: when -> say/fact/scene, seen.*, invariants
 ;;   save.scm   snapshot / restore of run-time state (host writes it to disk)
@@ -135,6 +139,7 @@
 (require "game.commission")
 (require "game.story")
 (require "game.life")
+(require "game.relation")
 (require "game.talk")
 (require "game.entities")
 (require "game.rules")
@@ -175,7 +180,10 @@
          (hour (cadr now)))
     (map (lambda (npc)
            (let ((plan (npc-plan npc hour)))
-             (list (symbol->string npc) (car plan) (cadr plan))))
+             ;; 4th element: 熟识度 label. The status panel shows it next to the
+             ;; schedule; the walking code keeps reading 0..2 as before.
+             (list (symbol->string npc) (car plan) (cadr plan)
+                   (relation-label npc))))
          *npcs*)))
 
 ;; ---- dev hot reload ----------------------------------------------------------
@@ -195,6 +203,7 @@
     "game.data.reactions"
     "game.data.rumor"
     "game.data.life-events"
+    "game.data.relations"
     "game.data.quest-templates"
     "game.data.quests"
     "game.data.commissions"
@@ -229,6 +238,8 @@
   ;; Today's village event belongs to this boot's data set (place names and the
   ;; day it was made for); a reload forgets it and asks again.
   (reset-life!)
+  ;; 熟识度 is run-time state: a reload is a fresh boot, like the bag.
+  (reset-relations!)
   ;; Place names belong to this boot's data set; reload forgets them.
   (reset-map-text!)
   ;; Story facts depend on quest state and the clock, so reset after those;

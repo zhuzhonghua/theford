@@ -221,7 +221,8 @@ func entity_visual_is_tree(eid: String) -> bool:
 ## Anyone scheduled elsewhere is hidden by _move_npcs.
 func place_npcs_on_entry() -> void:
 	for row in Game.snapshot.get("people", []):
-		if not (row is Array and row.size() == 3) or row[1] == null:
+		# The 4th element is the 熟识度 label; placement only reads the first three.
+		if not (row is Array and row.size() >= 3) or row[1] == null:
 			continue
 		var id := str(row[0])
 		var at: String = str(row[1])

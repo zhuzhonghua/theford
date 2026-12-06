@@ -144,7 +144,9 @@ func _apply_people(rows: Array) -> void:
 	if main.gm != null:
 		rows = main.gm.apply_overrides(rows)
 	for row in rows:
-		if not (row is Array and row.size() == 3) or row[1] == null:
+		# game:people rows carry a 4th element (熟识度 label); only the first
+		# three describe the schedule, so extra columns must not be rejected.
+		if not (row is Array and row.size() >= 3) or row[1] == null:
 			continue
 		var id := str(row[0])
 		var at := str(row[1])

@@ -22,6 +22,7 @@
 (require "game.entities")
 (require "game.map-text")
 (require "game.life")
+(require "game.relation")
 
 ;; ---- topic menu per NPC, depending on its quest's state ---------------------
 ;; The quest giver's menu comes from the current stage's data (the accepted
@@ -59,11 +60,12 @@
   (let* ((qid (quest-for-npc npc))
          (scripted (and qid (qcur-field qid 'greet #f))))
     (if scripted
-        (list scripted (qtext qid) (ore-carried))
+        (list scripted (qtext qid) (ore-carried) (relation-label npc))
         (let* ((player-text (or (table-ref *topic-utterances* 'greet) "……"))
                (prompt (build-prompt npc 'greet player-text (cons 'ignored "") qid))
                (generated (llm-line npc 'greet qid prompt)))
-          (list (car generated) (if qid (qtext qid) "") (ore-carried))))))
+          (list (car generated) (if qid (qtext qid) "") (ore-carried)
+                (relation-label npc))))))
 
 ;; ---- prompt / fallback ------------------------------------------------------
 
@@ -105,6 +107,10 @@
             (cons "{weather}" (situation-label *weather-labels* (current-weather)))
             (cons "{who}" (npc-display npc))
             (cons "{activity}" (situation-label *activity-labels* activity))
+            ;; How well the player knows this villager. The same tier is a
+            ;; dimension of the learned-line cache key below, so a 生疏 line is
+            ;; never replayed once the player has become 熟识.
+            (cons "{relation}" (relation-prompt-line npc))
             (cons "{story}" (story:prompt-line))
             ;; Today's village news is read from the day's cache only; the
             ;; generation happens in game:life (Godot asks once per day), so a
@@ -354,7 +360,11 @@
       (cond ((eq? state 'completed) "2")
             ((eq? state 'accepted)  "1")
             (else "0"))
-      "/" situation)))
+      "/" situation
+      ;; The relationship is part of the bucket: the same topic must be written
+      ;; again once the villager knows the player better, otherwise the tone
+      ;; could never change and the injected {relation} line would be dead data.
+      "/r" (relation-bucket npc))))
 
 ;; Cache values are (line . tier); a tier that does not serve the current
 ;; setting is treated as a miss, so the model may be asked again. A line stored
@@ -443,7 +453,7 @@
 
 ;; One conversational turn: canned path and LLM path share the same plumbing.
 ;; Return shape (all elements visible to the mechanism HUD):
-;;   (reply quest-text carried learned? decision)
+;;   (reply quest-text carried learned? decision relation-label tier-up-note)
 ;; where decision =
 ;;   (topic intent verdict-status reason source model-desc prefill-tps decode-tps ai-quality).
 (define (game:talk npc topic)
@@ -452,6 +462,10 @@
 (define (talk npc topic)
   (let* ((t (topic-key topic))
          (qid (quest-for-npc npc))
+         ;; Taken before the intent is applied: a quest handed in this turn may
+         ;; already push the counter over a tier, and the player should hear it
+         ;; once, not twice.
+         (rel-before (relation-tier npc))
          (quest-topic (and qid (or (eq? t 'quest) (eq? t 'give))))
          (intent (cond ((and quest-topic (eq? t 'quest)
                              (eq? (qstate-sym qid) 'not-offered)) 'accept)
@@ -481,7 +495,12 @@
                    (game:last-perf)
                    (list 0.0 0.0)))
          (prefill-perf (car perf))
-         (decode-perf (cadr perf)))
+         (decode-perf (cadr perf))
+         ;; 打交道 counted after the reply, so a failed generation never moves
+         ;; the counter (the same order quest.scm uses for its own state).
+         (rel-gain (relation-gain! npc (table-ref *relation-gain* 'chat 1)))
+         (rel-after (relation-tier npc))
+         (rel-note (if (eq? rel-before rel-after) "" (relation-note rel-after npc))))
     (hist-add (or qid 'chat) npc *player-speaker* player-text)
     (hist-add (or qid 'chat) npc (npc-display npc) (car reply))
     ;; The 4th element drives the "📖 记住了" marker; the 5th is the HUD's
@@ -495,7 +514,11 @@
                 (if (string? *model-desc*) *model-desc* "")
                 prefill-perf
                 decode-perf
-                (symbol->string *ai-quality*)))))
+                (symbol->string *ai-quality*))
+          ;; 5: the villager's tier now (name plate), 6: the tier-up line for the
+          ;; message stack, "" when the turn did not cross a tier.
+          (relation-label npc)
+          rel-note)))
 
 ;; The LLM is told what happened (verdict), but the canonical line for quest
 ;; milestones is scripted — the same reason cutscenes are scripted.

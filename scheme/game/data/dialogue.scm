@@ -10,6 +10,7 @@
 ;;   {day} {hour} {minute} {weather} {who} {activity}   <- current situation
 ;;   {story}      notable story facts, so replies follow the narrative
 ;;   {life}       today's village event (data/life-events.scm), or a canned one
+;;   {relation}   how well the player knows this villager (data/relations.scm)
 ;;   {rumor}      a line another villager already said (data/rumor.scm), or ""
 ;;   {history} {player}
 ;;
@@ -84,7 +85,7 @@
   "<|im_start|>system\n{readsys}<|im_end|>\n<|im_start|>user\n物件：{name}\n原文：{text}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}。\n{story}\n请补一句玩家此刻读到的细节。<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
 
 (define *prompt-template*
-  "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{story}\n{life}\n{rumor}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
+  "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{relation}\n{story}\n{life}\n{rumor}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
 
 ;; Story scenes are authored script; the model may only add one closing
 ;; narration line. Key lines (character speech, quest accept/reject) never go

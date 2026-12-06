@@ -75,6 +75,9 @@ const OPS := {
 	"assert-group-count": "op_assert_group_count",
 	"assert-log": "op_assert_log",
 	"assert-log-count": "op_assert_log_count",
+	"assert-relation": "op_assert_relation",
+	"assert-relation-count": "op_assert_relation_count",
+	"assert-dialog-name": "op_assert_dialog_name",
 	"assert-story-fact": "op_assert_story_fact",
 	"assert-hud-message": "op_assert_hud_message",
 	"assert-levelup": "op_assert_levelup",
@@ -1072,7 +1075,8 @@ func op_assert_dialog_fit(step: Array, ctx: Object) -> String:
 		if int(m.pages) != 1:
 			return "期望短文单页，实际 %d 页" % int(m.pages)
 		if content_h > float(m.min_h) + 0.5:
-			return "期望一行短文：content=%.0f min=%.0f" % [content_h, float(m.min_h)]
+			return "期望一行短文：content=%.0f min=%.0f 文本=%s" % [content_h, float(m.min_h),
+					ctx.main.dialog_ui.dialog_text()]
 		if absf(text_h - float(m.min_h)) > 1.0:
 			return "短文没有收到最小高度：text=%.0f min=%.0f" % [text_h, float(m.min_h)]
 	else:
@@ -1324,6 +1328,45 @@ func op_assert_log(step: Array, ctx: Object) -> String:
 			break
 	if not found:
 		return "消息未出现：" + needle
+	return ""
+
+## (assert-relation <npc> <label>) — 熟识度档位（生疏 / 熟识 / 亲近）。
+func op_assert_relation(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-relation 需要 npc 与档位"
+	var view: Variant = await Game.call_async("game:relation", [str(step[1])])
+	if not (view is Array and view.size() >= 3):
+		return "熟识度不可用"
+	var have := str(view[1])
+	ctx._current.text = "断言：%s 熟识度 %s" % [str(step[1]), str(step[2])]
+	if have != str(step[2]):
+		return "%s 熟识度期望 %s，实际 %s" % [str(step[1]), str(step[2]), have]
+	return ""
+
+## (assert-relation-count <npc> <n>) — 交道次数。档位由计数派生，两者分开断。
+func op_assert_relation_count(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-relation-count 需要 npc 与次数"
+	var view: Variant = await Game.call_async("game:relation", [str(step[1])])
+	if not (view is Array and view.size() >= 3):
+		return "熟识度不可用"
+	var have := int(view[0])
+	ctx._current.text = "断言：%s 交道 %d 次" % [str(step[1]), int(step[2])]
+	if have != int(step[2]):
+		return "%s 交道次数期望 %d，实际 %d" % [str(step[1]), int(step[2]), have]
+	return ""
+
+## (assert-dialog-name <text>) — 对话框名牌（含熟识度后缀与「记住了」标记）。
+func op_assert_dialog_name(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-dialog-name 缺少文本"
+	if ctx.main.dialog_ui == null or not ctx.main.dialog_ui.is_open:
+		return "对话框没有打开"
+	var needle := str(step[1])
+	ctx._current.text = "断言：名牌含 " + needle
+	var have: String = ctx.main.dialog_ui.name_text()
+	if not needle in have:
+		return "名牌里没有「%s」：%s" % [needle, have]
 	return ""
 
 ## (assert-log-count <needle> <count>) — count matching message-stack lines.

@@ -22,11 +22,15 @@
     (list "note" "小模型偶尔夹英文：中文台词里不该出现 smells 这类单词" "2.4")
     (list "assert-tidy" "这味道 smells 怪。后面还有。" "这味道 怪。")
 
-    (list "note" "给问候播种一句短台词，避免模型自由发挥影响断言" "2.4")
+    (list "note" "打开对话：问候语是作者写的那一句（可能两行），先确认它真的到了。" "2.4")
     (list "gm" "learn innkeeper greet 来了啊，坐。")
     (list "gm" "talk innkeeper")
     (list "assert-dialog" "open")
-    (list "assert-dialog-fit" "short")
+    (list "wait" "1.2")
+    ;; 有任务的住民，问候语来自任务阶段的作者文本（张掌柜那句就是两行），
+    ;; 所以「收到最小高度」不拿问候语断言——它要的是模型写的短句，
+    ;; 用下一段的村庄话题（缓存里已播种的一句短台词）来验。
+    (list "assert-dialog-text" "张掌柜")
 
     (list "note" "再走一次正常话题：短回答仍是单页、不空也不挤" "2.8")
     (list "gm" "learn innkeeper village 炉火今天烧得正旺，去问问老王吧。")

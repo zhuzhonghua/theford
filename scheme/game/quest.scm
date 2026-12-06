@@ -35,6 +35,7 @@
 (require "game.data.quests")
 (require "game.inventory")
 (require "game.progress")
+(require "game.relation")
 
 ;; ---- per-quest state --------------------------------------------------------
 
@@ -236,7 +237,14 @@
           (progress:add-xp! (table-ref reward 'xp 0))
           (grant-items! (table-ref reward 'items #f)))))
   (if (table-ref stage 'complete #f)
-      (set! *quest-completions* (+ *quest-completions* 1))))
+      (begin
+        (set! *quest-completions* (+ *quest-completions* 1))
+        ;; Handing a job in is the heaviest thing the player can do for a
+        ;; villager, so it moves 熟识度 as well as xp. Only the counter moves;
+        ;; the tier is derived, and the talk turn that delivered the job reports
+        ;; the change on the name plate and in the message stack.
+        (relation-gain! (qfield id 'giver #f)
+                        (table-ref *relation-gain* 'quest 3)))))
 
 (define (advance-to! id target-n)
   (qset-stage! id target-n)
