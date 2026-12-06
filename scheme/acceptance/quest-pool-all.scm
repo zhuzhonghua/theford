@@ -20,7 +20,7 @@
 (define (acceptance:steps)
   (append
     (list (list "note" "支线池全量：七段真实玩法，从新局到交付走完 23 条支线" "3.2")
-          (list "assert-quest-count" "30"))
+          (list "assert-quest-count" "39"))
     (qpp-smith:steps)
     (qpp-apothecary:steps)
     (qpp-innkeeper:steps)
@@ -28,5 +28,5 @@
     (qpp-forester:steps)
     (qpp-ferryman:steps)
     (qpp-merchant:steps)
-    (list (list "assert-quest-count" "30")
+    (list (list "assert-quest-count" "39")
           (list "note" "验收完成：23 条支线都能被玩家走到、接到、做完、交掉" "3.2"))))

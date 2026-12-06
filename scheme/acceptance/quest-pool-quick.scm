@@ -1,6 +1,6 @@
 ;;; 支线池「快速全量」验收。GM 中输入：load quest-pool-quick
 ;;;
-;;; 目的：改完支线数据后，用几十步把 23 条支线全部过一遍，确认每条都能
+;;; 目的：改完支线数据后，用几十步把 32 条支线全部过一遍，确认每条都能
 ;;; 接、能推进目标、能交差拿奖励。不依赖走位 / NPC 寻路 / 世界状态，所以
 ;;; 不会因为「走不到 NPC 旁」这类偶发问题中断，几秒就能跑完。
 ;;;
@@ -8,7 +8,7 @@
 ;;;   quest-pool-quick  —— 快速全量覆盖（本脚本，日常回归用）
 ;;;   quest-pool        —— 代表性支线的真实走位、可接标记、HUD、存档
 ;;;   quest-pool-all    —— 七份玩家操作子脚本串接，完整走位演示（1095 步）
-;;; 三者覆盖同一批 23 条支线，前者快而稳，后两者证明玩家真的能玩到。
+;;; 三者覆盖同一批 32 条支线，前者快而稳，后两者证明玩家真的能玩到。
 ;;;
 ;;; 驱动走 quest.scm 唯一的状态入口 apply-intent-for，物品用 GM 同源的
 ;;; game:debug-give 注入；不是伪造 stage，所以进度/奖励都按真实路径更新。
@@ -20,7 +20,7 @@
 (define qf:story-ids
   '(smith-ore apothecary-herbs clues ferry forester-traces axun-nails market-supply))
 
-;; 23 条支线，与 data/quest-templates.scm 的 *side-quest-ids* 一致。
+;; 32 条支线，与 data/quest-templates.scm 的 *side-quest-ids* 一致。
 ;; 顺序按发布者分组，方便日志里一眼看出哪个 NPC 的哪几条出了问题。
 (define qf:side-ids
   '(smith-firewood smith-quench smith-stele
@@ -29,7 +29,10 @@
     axun-cut-end axun-pebbles
     forester-board forester-boughs forester-old-tree
     ferryman-firewood ferryman-tide ferryman-lantern ferryman-driftwood
-    merchant-tea-herb merchant-wax merchant-crate merchant-market-sign merchant-weight))
+    merchant-tea-herb merchant-wax merchant-crate merchant-market-sign merchant-weight
+    miller-sacks miller-old-tree miller-lamp
+    potter-firewood potter-stones potter-kiln-sign
+    gardener-props gardener-herbs gardener-old-tree))
 
 (define qf:trace "")
 
@@ -96,11 +99,11 @@
   (qf:reset!)
   (append
     (list
-      (list "note" "支线池快速全量：23 条支线逐条接、做、交（走真实状态机，不靠走位）" "2.8")
+      (list "note" "支线池快速全量：32 条支线逐条接、做、交（走真实状态机，不靠走位）" "2.8")
       (list "gm" "speed 0")
       (list "gm" "time 09:00")
-      (list "assert-quest-count" "30"))
+      (list "assert-quest-count" "39"))
     (apply append (map qf:step qf:side-ids))
     (list
-      (list "assert-quest-count" "30")
-      (list "note" "验收完成：23 条支线都能走完整生命周期" "2.8"))))
+      (list "assert-quest-count" "39")
+      (list "note" "验收完成：32 条支线都能走完整生命周期" "2.8"))))

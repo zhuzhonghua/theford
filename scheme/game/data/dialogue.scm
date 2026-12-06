@@ -60,6 +60,9 @@
     (drinking = "歇脚")
     (strolling = "闲逛")
     (loitering = "晃悠")
+    (grinding = "磨面")
+    (firing = "烧窑")
+    (tending = "看园")
     (sleep = "睡觉")
     (idle = "发呆")))
 

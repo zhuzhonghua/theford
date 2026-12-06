@@ -261,14 +261,14 @@ func _quest_rows() -> Array:
 		return view[2]
 	return []
 
-func _assert_near(node: Node2D, anchor: String, label: String) -> String:
+func _assert_near(node: Node2D, anchor: String, label: String, tol: float = 12.0) -> String:
 	var point: Variant = main._anchors.get(anchor)
 	if point == null:
 		return "当前地图没有 anchor：" + anchor
 	if node == null:
 		return label + "节点不存在"
-	_current.text = "断言：%s 位于 %s" % [label, anchor]
-	if node.position.distance_to(point) > 12.0:
+	_current.text = "断言：%s 位于 %s（容差 %d px）" % [label, anchor, int(tol)]
+	if node.position.distance_to(point) > tol:
 		return "%s 距 %s 为 %.1f px" % [label, anchor, node.position.distance_to(point)]
 	return ""
 

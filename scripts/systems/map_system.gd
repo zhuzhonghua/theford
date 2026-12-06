@@ -107,6 +107,10 @@ func switch_map(map_id: String, at: String) -> void:
 	if main.mod_dev_on_map_switch.is_valid():
 		main.mod_dev_on_map_switch.call()
 	main._current_map_id = map_id
+	# Teleports (`place` / `goto-map`) skip game:enter-portal, so Scheme must be
+	# told the new map too or game:map-name and game:enter-portal keep answering
+	# for the old one. Fire-and-forget keeps the switch off the RPC critical path.
+	Game.send("game:set-current-map", [map_id])
 	# A map swap is not a Scheme status reply, so the HUD's snapshot signal does
 	# not fire here. Refresh it explicitly or the place name would lag a door.
 	if main.hud_bar != null:

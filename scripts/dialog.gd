@@ -790,9 +790,15 @@ func position_of_player() -> Vector2:
 
 func _set_portrait(npc_id: String) -> void:
 	var path: Variant = await Game.call_async("game:catalog-faceset", [npc_id])
+	# Never fall back to the previous speaker's face: an empty or broken
+	# faceset must show an empty portrait box, not an unrelated NPC's portrait.
 	if path == null or str(path) == "":
+		_portrait.texture = null
 		return
 	var at := AtlasTexture.new()
 	at.atlas = load("res://" + str(path))
+	if at.atlas == null:
+		_portrait.texture = null
+		return
 	at.region = Rect2(0, 0, 38, 38)
 	_portrait.texture = at

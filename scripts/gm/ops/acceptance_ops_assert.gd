@@ -27,6 +27,8 @@ const OPS := {
 	"assert-portal-hint": "op_assert_portal_hint",
 	"assert-near": "op_assert_near",
 	"assert-npc": "op_assert_npc",
+	"assert-npc-plan": "op_assert_npc_plan",
+	"assert-faceset": "op_assert_faceset",
 	"assert-last-entity-type": "op_assert_last_entity_type",
 	"assert-last-entity-hp": "op_assert_last_entity_hp",
 	"assert-scene-entity": "op_assert_scene_entity",
@@ -647,7 +649,8 @@ func op_assert_fire(step: Array, ctx: Object) -> String:
 func op_assert_near(step: Array, ctx: Object) -> String:
 	if step.size() < 2:
 		return "assert-near 缺少 anchor"
-	return ctx._assert_near(ctx.main.player, str(step[1]), "玩家")
+	var tol := float(step[2]) if step.size() >= 3 else 12.0
+	return ctx._assert_near(ctx.main.player, str(step[1]), "玩家", tol)
 	return ""
 
 func op_assert_npc(step: Array, ctx: Object) -> String:
@@ -657,7 +660,45 @@ func op_assert_npc(step: Array, ctx: Object) -> String:
 	var npc: Node2D = ctx.main.npc_node(id_text)
 	if npc == null or not npc.visible:
 		return "NPC 不存在或不可见：" + id_text
-	return ctx._assert_near(npc, str(step[2]), id_text)
+	# Optional 4th arg = px tolerance. Wild creatures make villagers flee off
+	# their post; use it when the assertion is about "alive and on this map",
+	# and pair it with assert-npc-plan for the exact schedule anchor.
+	var tol := float(step[3]) if step.size() >= 4 else 12.0
+	return ctx._assert_near(npc, str(step[2]), id_text, tol)
+
+## Exact schedule anchor from game:people — unaffected by fleeing or walking.
+func op_assert_npc_plan(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-npc-plan 需要 NPC id 与 map:anchor"
+	var id_text := str(step[1])
+	var want := str(step[2])
+	var rows: Variant = await Game.call_async("game:people", [])
+	if not (rows is Array):
+		return "game:people 没有返回日程"
+	for row in rows:
+		if row is Array and row.size() >= 2 and str(row[0]) == id_text:
+			var got := str(row[1])
+			if got != want:
+				return "%s 日程锚点期望 %s，实际 %s" % [id_text, want, got]
+			ctx._current.text = "断言：%s 日程 = %s" % [id_text, want]
+			return ""
+	return "game:people 没有 " + id_text
+
+## A talk panel must show a real, loadable portrait for the NPC it names —
+## an empty catalog faceset used to leave the previous speaker's face on screen.
+func op_assert_faceset(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-faceset 需要 NPC id"
+	var npc_id := str(step[1])
+	var path: Variant = await Game.call_async("game:catalog-faceset", [npc_id])
+	if path == null or str(path) == "":
+		return "NPC 没有登记立绘：" + npc_id
+	var res := load("res://" + str(path))
+	if res == null:
+		return "立绘加载失败：" + str(path)
+	if ctx.main.dialog_ui.is_open and ctx.main.dialog_ui._portrait.texture == null:
+		return "对话面板立绘为空：" + npc_id
+	ctx._current.text = "断言：%s 立绘 = %s" % [npc_id, str(path)]
 	return ""
 
 func op_assert_last_entity_type(step: Array, ctx: Object) -> String:

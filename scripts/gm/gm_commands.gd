@@ -105,6 +105,8 @@ const COMMAND_GROUPS: Array = [
 			{"verb": "hurt", "usage": "hurt <点数>", "desc": "对玩家造成伤害（至少 1 点）", "example": "hurt 3",
 				"detail": "走与生物咬人相同的伤害路径；归零会出现结束画面。"},
 			{"verb": "heal", "usage": "heal", "desc": "回满生命", "example": "heal"},
+			{"verb": "god", "usage": "god [on|off]", "desc": "开关免伤（只挡生物咬伤）", "example": "god on",
+				"detail": "给不测战斗的验收脚本用；不影响 hurt，restart/热重载自动关。"},
 			{"verb": "xp", "usage": "xp <点数>", "desc": "加经验，跨阈值会升级并回满生命", "example": "xp 40",
 				"detail": "等级与生命上限由 data/progress.scm 推导，不在 GM 侧写死。"},
 			{"verb": "slime", "usage": "slime <npc-id>", "desc": "把最近一只史莱姆引到村民身旁", "example": "slime smith",
@@ -302,6 +304,7 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"hp": return await _hp()
 		"hurt": return await _hurt(rest)
 		"heal": return await _heal()
+		"god": return await _god(rest)
 		"xp": return await _xp(rest)
 		"restart": return await _restart()
 		"slime": return _move_slime(rest)
@@ -795,6 +798,18 @@ func _heal() -> String:
 	await Game.call_async("game:debug-heal", [])
 	Game.send("game:hp")
 	return "生命恢复至 %d/%d" % [max_hp, max_hp]
+
+## GM-only damage shield. Deliberately does NOT touch `hurt`: scripts that do
+## verify wounds/death keep their deterministic damage source. The Scheme flag
+## resets on reload/restart, so it cannot leak into normal play.
+func _god(args: PackedStringArray) -> String:
+	var mode := "on"
+	if not args.is_empty():
+		mode = str(args[0]).to_lower()
+	if mode != "on" and mode != "off":
+		return "用法：god [on|off]"
+	var enabled: Variant = await Game.call_async("game:debug-godmode", [mode])
+	return "免伤已开启（只挡生物咬伤；hurt 仍有效）" if bool(enabled) else "免伤已关闭"
 
 ## Deterministic experience for acceptance/GM. The level is always derived by
 ## Scheme (data/progress.scm), never written here; a threshold crossing goes

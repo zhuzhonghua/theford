@@ -2,7 +2,7 @@
 
 (define (acceptance:steps)
   (list
-    (list "note" "世界地图：六张地图的总图与当前区域共用 M 面板" "2.4")
+    (list "note" "世界地图：九张地图的总图与当前区域共用 M 面板" "2.4")
     (list "gm" "speed 0")
     (list "gm" "time 09:00")
     (list "place" "village" "village:riverbank")
@@ -11,9 +11,9 @@
     (list "press" "m")
     (list "assert-ui-panel" "map" "open")
     (list "assert-world-map" "view" "world")
-    (list "assert-world-map" "nodes" "6")
-    (list "assert-world-map" "edges" "5")
-    (list "assert-world-map" "drawn" "6")
+    (list "assert-world-map" "nodes" "9")
+    (list "assert-world-map" "edges" "8")
+    (list "assert-world-map" "drawn" "9")
     (list "assert-world-map" "current" "village")
     (list "assert-world-map" "edge" "oldford" "farshore" "locked")
     (list "assert-world-map" "quest" "smithy" "smith-ore" "not-offered")

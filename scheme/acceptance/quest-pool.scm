@@ -2,7 +2,7 @@
 ;;; GM 中输入：load quest-pool
 ;;;
 ;;; 关注点不是模型台词，而是"任务多了以后还能不能玩"：
-;;;   1. 池子扩到 30 条，但只有每个 NPC 当前真能接的那条被标成可接；
+;;;   1. 池子扩到 39 条，但只有每个 NPC 当前真能接的那条被标成可接；
 ;;;   2. HUD / 世界地图只显示进行中或当前可接，不被锁住的支线淹没；
 ;;;   3. 模板生成的 errand / fetch 两种形态真能接、做、交、拿奖励；
 ;;;   4. 存档往返后池子与进度不变。
@@ -10,12 +10,12 @@
 (define (acceptance:steps)
   (append
     (list
-    (list "note" "支线池：30 条任务，但每个村民此刻只拿出一条" "2.6")
+    (list "note" "支线池：39 条任务，但每个村民此刻只拿出一条" "2.6")
     (list "gm" "speed 0")
     (list "gm" "time 09:00")
     (list "place" "village" "village:riverbank")
     (list "assert-map" "village")
-    (list "assert-quest-count" "30")
+    (list "assert-quest-count" "39")
     (list "assert-quest-available" "smith-ore" "1")
     (list "assert-quest-available" "smith-firewood" "0")
     (list "assert-quest-available" "axun-nails" "1")
@@ -137,10 +137,10 @@
     (list "press" "J")
     (list "gm" "save")
     (list "gm" "reload")
-    (list "assert-quest-count" "30")
+    (list "assert-quest-count" "39")
     (list "assert-quest" "axun-pebbles" "not-offered")
     (list "gm" "loadgame")
-    (list "assert-quest-count" "30")
+    (list "assert-quest-count" "39")
     (list "assert-quest" "axun-pebbles" "completed")
     (list "assert-quest" "ferryman-firewood" "completed")
     (list "assert-xp" "104")

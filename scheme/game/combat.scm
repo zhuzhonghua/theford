@@ -11,6 +11,8 @@
 ;;   game:hp — the player's health as (hp max-hp down?), read into Godot's
 ;;       snapshot so the HUD can draw hearts and the shell can show Game Over.
 ;;   game:debug-hurt n — deterministic damage for acceptance/GM only.
+;;   game:debug-godmode on|off — GM-only shield that drops creature bites so a
+;;       non-combat acceptance script cannot be killed mid-walk (see below).
 ;;
 ;; The player is an ordinary entity named `player` in the registry. Keeping its
 ;; hp there means a bite needs no special case in the rule engine: it is just a
@@ -23,6 +25,20 @@
 (require "game.rules")
 
 (define player-id 'player)
+
+;; Debug-only shield for acceptance scripts that only need to walk/talk/read in
+;; a hostile map. It suppresses creature bites — the real damage path — but
+;; NOT `game:debug-hurt`, so scripts that verify wounds or death keep working.
+;; GM `god on|off` is the only writer; re-requiring this module on restart /
+;; hot reload resets it to #f, and it is deliberately not a save slot.
+(define *player-invulnerable* #f)
+
+(define (game:debug-godmode mode)
+  (let ((m (if (string? mode) (string->symbol mode) mode)))
+    (cond ((eq? m 'on) (set! *player-invulnerable* #t))
+          ((eq? m 'off) (set! *player-invulnerable* #f))
+          (else #f)))
+  (if *player-invulnerable* #t #f))
 
 (define (player-hp)
   ;; During a hot reload the registry is cleared before Godot re-registers the
@@ -56,7 +72,7 @@
 (define (game:creature-bite creature target)
   (let ((creature (string->symbol creature))
         (target (string->symbol target)))
-    (if (player-down?)
+    (if (or (player-down?) *player-invulnerable*)
         '()
         (fire "impulse/bite"
               (make-roles creature creature creature target)

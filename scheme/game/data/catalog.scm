@@ -41,7 +41,20 @@
                       (faceset = "assets/lsw/Faces/Actor/Character/Villager5/Faceset.png"))
                     (merchant
                       (spritesheet = "assets/na/Actor/Character/NinjaGreen/SpriteSheet.png")
-                      (faceset = "assets/lsw/Faces/Actor/Character/NinjaGreen/Faceset.png"))))
+                      (faceset = "assets/lsw/Faces/Actor/Character/NinjaGreen/Faceset.png"))
+                    ;; S1 hinterland residents. Each character pack ships its
+                    ;; own 38x38 faceset next to the sprite sheet — use it instead
+                    ;; of leaving the portrait empty (an empty faceset would show
+                    ;; the last speaker's face, see dialog.gd::_set_portrait).
+                    (miller
+                      (spritesheet = "assets/na/Actor/Character/NinjaBlue/SpriteSheet.png")
+                      (faceset = "assets/na/Actor/Character/NinjaBlue/Faceset.png"))
+                    (potter
+                      (spritesheet = "assets/na/Actor/Character/NinjaYellow/SpriteSheet.png")
+                      (faceset = "assets/na/Actor/Character/NinjaYellow/Faceset.png"))
+                    (gardener
+                      (spritesheet = "assets/na/Actor/Character/NinjaMasked/SpriteSheet.png")
+                      (faceset = "assets/na/Actor/Character/NinjaMasked/Faceset.png"))))
     ;; creatures: sprite key -> spritesheet path. The key is the `sprite` field
     ;; on a data/types.scm creature row, so generated maps can build the right
     ;; body from the type data instead of a hardcoded scene list. Every sheet is

@@ -21,7 +21,8 @@
 
 (require "game.util")
 
-(define *npcs* '(smith apothecary innkeeper axun forester ferryman merchant))
+(define *npcs* '(smith apothecary innkeeper axun forester ferryman merchant
+                 miller potter gardener))
 
 (define *people*
   (table
@@ -81,4 +82,29 @@
       (persona = "你正在扮演河对岸集市的货郎。渡船刚重开，村里的货总算能过河了，你说话爽快、爱夸自己的货，也关心对岸药铺的草药供货。你把来往的乡民都当熟人，但提起三天前渡船断缆，只会说那边的消息传得慢。")
       (schedule = (list
                     (table (from = 6) (to = 20) (at = "farshore:watcher") (activity = 'trading))
-                    (table (from = 20) (to = 6) (at = "farshore:entry") (activity = 'sleep)))))))
+                    (table (from = 20) (to = 6) (at = "farshore:entry") (activity = 'sleep)))))
+
+    ;; S1 content batch: three residents of the far-shore hinterland. Each one
+    ;; has the same two-window schedule as the earlier generated-map residents —
+    ;; a daytime post at the map's `watcher` anchor and sleep at `entry` — so a
+    ;; new villager is one data row plus a sprite/catalog row, nothing else.
+    (miller
+      (display = "石磨伯")
+      (persona = "你正在扮演河湾水磨的磨坊主石磨伯。他一辈子守着水渠边的磨坊，说话慢、爱拿水势和麦子的比方，鸡毛蒜皮的事也能说得很郑重。渡船重开后磨坊的活多了，他嘴上嫌烦，心里高兴。")
+      (schedule = (list
+                    (table (from = 6) (to = 20) (at = "millbank:watcher") (activity = 'grinding))
+                    (table (from = 20) (to = 6) (at = "millbank:entry") (activity = 'sleep)))))
+
+    (potter
+      (display = "陶娘")
+      (persona = "你正在扮演陶窑坡的烧窑人陶娘。她说话利落，手上总带着泥，对火候特别较真；窑烧了一整夜没合眼，精神却很好。她认货也认人，谁帮过窑上的忙都记得。")
+      (schedule = (list
+                    (table (from = 6) (to = 20) (at = "kiln:watcher") (activity = 'firing))
+                    (table (from = 20) (to = 6) (at = "kiln:entry") (activity = 'sleep)))))
+
+    (gardener
+      (display = "老顾")
+      (persona = "你正在扮演河湾果园的看园人老顾。他话不多，喜欢用果树的年头说事，见人先看手上有没沾泥。果园刚结果，他最怕鸟和虫害，谁肯帮忙驱虫他就念叨好久。")
+      (schedule = (list
+                    (table (from = 6) (to = 20) (at = "orchard:watcher") (activity = 'tending))
+                    (table (from = 20) (to = 6) (at = "orchard:entry") (activity = 'sleep)))))))

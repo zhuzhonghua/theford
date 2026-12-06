@@ -19,7 +19,7 @@ LOGDIR="$(mktemp -d "${TMPDIR:-/tmp}/theford-acceptance.XXXXXX")"
 
 ALL_SCRIPTS=(
   audio bag-pickup combat commission consume container-panel container-persist craft craft-salve creature-body creature-level creatures equipment
-  axun-nails dialog-fit fell-tree flee forester-traces farshore game-over inventory-panel level oldford map-text world-map portal prompt quality quests quest-pool \
+  axun-nails dialog-fit fell-tree flee forester-traces farshore game-over inventory-panel level oldford map-text world-map hinterland portal prompt quality quests quest-pool \
   quest-pool-smith quest-pool-apothecary quest-pool-innkeeper quest-pool-axun \
   quest-pool-forester quest-pool-ferryman quest-pool-merchant quest-pool-quick quest-pool-all react
   read-sign reload-scene rumor save volume story story-chain story-narration ui-panels

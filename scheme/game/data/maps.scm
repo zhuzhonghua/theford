@@ -159,13 +159,81 @@
       (height = 20)
       (sign-text = "对岸木牌：渡船一通，集市的货和药铺的供货都能过河了。往西回旧渡口。")
       (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
-                   "ancient-tree" "gate-to-oldford" "ore-1" "ore-2"))
+                   "ancient-tree" "gate-to-oldford" "gate-to-millbank" "ore-1" "ore-2"))
       (portals = (list
                    (table (id = 'to-oldford) (to = 'oldford) (side = "west")
-                          (at = "oldford:gate-to-farshore") (label = "旧渡口"))))
+                          (at = "oldford:gate-to-farshore") (label = "旧渡口"))
+                   (table (id = 'to-millbank) (to = 'millbank) (side = "east")
+                          (at = "millbank:gate-to-farshore") (label = "河湾水磨"))))
       (npcs = '("merchant"))
       (creatures = '((actor/creature/mushroom 2 4 tough)
-                     (actor/creature/bat 1 3 swift))))))
+                     (actor/creature/bat 1 3 swift))))
+    ;; S1 content batch: the far shore's hinterland. Each new region is one
+    ;; generated-map row (seed/size/theme/sign + resident + spawns), the same
+    ;; shape as earlier maps — no scene, engine or Godot change. A portal's `at`
+    ;; names the return door's gate anchor, so every landing is beside the door
+    ;; that leads back.
+    (millbank
+      (name = "河湾水磨")
+      (zone = "peaceful")
+      (music = "village")
+      (scene = "procedural")
+      (theme = "dock")
+      (pcg-title = #t)
+      (seed = 8123)
+      (width = 30)
+      (height = 18)
+      (sign-text = "水磨木牌：磨坊挨着旧渡船的水渠，往西回集市，往东是陶窑坡。")
+      (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
+                   "gate-to-farshore" "gate-to-kiln" "ore-1" "ore-2" "ancient-tree"))
+      (portals = (list
+                   (table (id = 'to-farshore) (to = 'farshore) (side = "west")
+                          (at = "farshore:gate-to-millbank") (label = "河对岸集市"))
+                   (table (id = 'to-kiln) (to = 'kiln) (side = "east")
+                          (at = "kiln:gate-to-millbank") (label = "陶窑坡"))))
+      (npcs = '("miller"))
+      (creatures = '((actor/creature/bat 2 4 swift)
+                     (actor/creature/mushroom 1 4 tough))))
+    (kiln
+      (name = "陶窑坡")
+      (zone = "peaceful")
+      (music = "village")
+      (scene = "procedural")
+      (theme = "meadow")
+      (pcg-title = #t)
+      (seed = 9317)
+      (width = 28)
+      (height = 18)
+      (sign-text = "窑场木牌：坡上的陶窑烧了整夜，往西是水磨坊，往东的果园归老顾管。")
+      (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
+                   "gate-to-millbank" "gate-to-orchard" "ore-1" "ore-2" "ancient-tree"))
+      (portals = (list
+                   (table (id = 'to-millbank) (to = 'millbank) (side = "west")
+                          (at = "millbank:gate-to-kiln") (label = "河湾水磨"))
+                   (table (id = 'to-orchard) (to = 'orchard) (side = "east")
+                          (at = "orchard:gate-to-kiln") (label = "河湾果园"))))
+      (npcs = '("potter"))
+      (creatures = '((actor/creature/mushroom 2 5 tough)
+                     (actor/creature/bat 1 4 swift))))
+    (orchard
+      (name = "河湾果园")
+      (zone = "peaceful")
+      (music = "village")
+      (scene = "procedural")
+      (theme = "forest")
+      (pcg-title = #t)
+      (seed = 10513)
+      (width = 26)
+      (height = 18)
+      (sign-text = "果园木牌：河湾的果树结果了，摘完往西走能到陶窑坡。")
+      (anchors = '("entry" "center" "watcher" "watcher-near" "sign"
+                   "gate-to-kiln" "ore-1" "ore-2" "ancient-tree"))
+      (portals = (list
+                   (table (id = 'to-kiln) (to = 'kiln) (side = "west")
+                          (at = "kiln:gate-to-orchard") (label = "陶窑坡"))))
+      (npcs = '("gardener"))
+      (creatures = '((actor/creature/bat 2 5 swift)
+                     (actor/creature/mushroom 1 5 tough))))))
 
 ;; The map the player is currently on. Starts in the village; walking into a
 ;; portal calls game:enter-portal which flips this and tells Godot where to go.
@@ -226,6 +294,15 @@
 
 ;; (game:current-map) — id of the map the player is on (a string).
 (define (game:current-map)
+  (symbol->string *current-map*))
+
+;; (game:set-current-map id) — keep Scheme's map id in step with Godot when the
+;; shell moves the player without walking through a door (acceptance `place` /
+;; `goto-map`, save restore). `game:enter-portal` already sets it on a real trip;
+;; re-sending the same id there is harmless. Without this, `game:map-name` and
+;; `game:enter-portal` keep answering for the old map after a teleport.
+(define (game:set-current-map id)
+  (set! *current-map* (if (symbol? id) id (string->symbol id)))
   (symbol->string *current-map*))
 
 ;; Bridge entry points: Godot passes map ids as strings, convert to the symbols

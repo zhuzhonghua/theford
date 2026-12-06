@@ -24,7 +24,7 @@
     (list "sync-people")
     (list "wait" "0.4")
     (list "assert-map" "village")
-    (list "assert-quest-count" "30")))
+    (list "assert-quest-count" "39")))
 
 (define (qpp:talk npc)
   (list (list "walk-to-npc" npc)
