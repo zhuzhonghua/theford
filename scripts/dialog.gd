@@ -592,6 +592,12 @@ func _choose(topic: String) -> void:
 		close()
 		Effects.dispatch([["shop", _npc_id]])
 		return
+	# Gifting is likewise a UI action: no conversation turn, no model wait and
+	# no relation gain from the chat path. Scheme judges it in game:give.
+	if topic == "gift":
+		close()
+		Effects.dispatch([["gift", _npc_id]])
+		return
 	_clear_menu()
 	_stream_live = true
 	_stream_buf = ""

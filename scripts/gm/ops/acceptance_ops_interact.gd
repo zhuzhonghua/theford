@@ -20,6 +20,8 @@ const OPS := {
 	"shop": "op_shop",
 	"shop-buy": "op_shop_buy",
 	"shop-sell": "op_shop_sell",
+	"gift": "op_gift",
+	"gift-give": "op_gift_give",
 	"close-dialog": "op_close_dialog",
 	"story-skip": "op_story_skip",
 	"story-beat": "op_story_beat",
@@ -234,6 +236,30 @@ func op_shop_sell(step: Array, ctx: Object) -> String:
 		return "货摊没有打开"
 	ctx._current.text = "卖出：" + str(step[1])
 	await ctx.main.shop_ui.sell(str(step[1]))
+	await ctx._pause(0.5)
+	return ""
+
+## Open a gift panel without the dialogue detour; `topic gift` after
+## `talk-to-npc <id>` exercises the real entry from the conversation menu.
+func op_gift(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "gift 需要 npc id"
+	if ctx.main.gift_ui == null:
+		return "送礼面板不可用"
+	ctx._current.text = "打开礼物：" + str(step[1])
+	if ctx.main.gift_ui.is_open:
+		ctx.main.gift_ui.close()
+	ctx.main.gift_ui.open(str(step[1]))
+	await ctx._pause(0.5)
+	return ""
+
+func op_gift_give(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "gift-give 需要物品 id"
+	if ctx.main.gift_ui == null or not ctx.main.gift_ui.is_open:
+		return "送礼面板没有打开"
+	ctx._current.text = "送出：" + str(step[1])
+	await ctx.main.gift_ui.give(str(step[1]))
 	await ctx._pause(0.5)
 	return ""
 

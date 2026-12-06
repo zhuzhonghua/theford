@@ -24,6 +24,7 @@
 (require "game.life")
 (require "game.relation")
 (require "game.economy")
+(require "game.gift")
 
 ;; ---- topic menu per NPC, depending on its quest's state ---------------------
 ;; The quest giver's menu comes from the current stage's data (the accepted
@@ -45,9 +46,12 @@
                     menu)))
     ;; Shopkeepers keep their quest menu intact; trading is one extra choice
     ;; at the end, so a villager with a story chain still leads with the plot.
-    (if (shopkeeper? npc)
-        (append base (list (cons 'trade "看看货 / 做点生意")))
-        base)))
+    ;; Gifting is offered by everyone — it is a UI action like trading, not a
+    ;; conversation turn, and neither the model nor the quest engine judges it.
+    (let* ((with-shop (if (shopkeeper? npc)
+                          (append base (list (cons 'trade "看看货 / 做点生意")))
+                          base)))
+      (append with-shop (list (cons 'gift "送点东西"))))))
 
 ;; The bridge passes topics back as symbols; strings also tolerated.
 (define (topic-key t)

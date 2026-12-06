@@ -26,6 +26,7 @@ func register_all() -> void:
 	Effects.register("craft", _effect_craft)
 	Effects.register("board", _effect_board)
 	Effects.register("shop", _effect_shop)
+	Effects.register("gift", _effect_gift)
 
 ## An event with no authored rule asks the mod layer for a patch. Generation is
 ## async; the bus fires handlers without waiting, so the game keeps running.
@@ -58,6 +59,17 @@ func _effect_shop(args: Array) -> void:
 	if args.is_empty() or main.shop_ui == null:
 		return
 	main.shop_ui.open(str(args[0]))
+
+## The gift choice comes from the same topic menu; the panel reads preferences
+## and performs the transfer through Scheme, so Godot keeps no social state.
+func _effect_gift(args: Array) -> void:
+	if args.is_empty() or main.gift_ui == null:
+		return
+	# open() is a no-op while the panel is already in the modal stack; rebuild it
+	# so a second visit in a later game day repaints the current gifting state.
+	if main.gift_ui.is_open:
+		main.gift_ui.close()
+	main.gift_ui.open(str(args[0]))
 
 ## --- effect adapters: (payload args) -> the existing render helpers -----------
 

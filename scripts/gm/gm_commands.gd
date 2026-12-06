@@ -110,6 +110,8 @@ const COMMAND_GROUPS: Array = [
 				]},
 			{"verb": "shop", "usage": "shop [npc-id]", "desc": "打开商贩货摊（默认张掌柜）", "example": "shop merchant",
 				"detail": "四位商贩：innkeeper / apothecary / smith / merchant；货单与价格全从 Scheme 读。"},
+			{"verb": "gift", "usage": "gift [npc-id]", "desc": "打开村民的送礼面板（默认老王）", "example": "gift smith",
+				"detail": "十位住民各有喜欢 / 还行 / 不收的物品家族；一天只收一件，喜欢的加 2 点熟识度、还行加 1 点。不收的东西不会被拿走。"},
 		],
 	},
 	{
@@ -313,6 +315,7 @@ func _direct(cmd: String, rest: PackedStringArray) -> String:
 		"bag": return _bag(rest)
 		"coin": return await _coin(rest)
 		"shop": return await _shop_command(rest)
+		"gift": return await _gift_command(rest)
 		"quest": return _quest(rest)
 		"volume": return await _volume(rest)
 		"quality": return await _quality(rest)
@@ -741,6 +744,14 @@ func _shop_command(args: PackedStringArray) -> String:
 		return "没有这位商贩：%s" % npc
 	Effects.dispatch([["shop", npc]])
 	return "打开货摊：%s" % str(view[1])
+
+func _gift_command(args: PackedStringArray) -> String:
+	var npc := "smith" if args.is_empty() else str(args[0]).to_lower()
+	var view: Variant = await Game.call_async("game:gifts", [npc])
+	if not (view is Array) or str(view[1]) == "":
+		return "没有这位住民：%s" % npc
+	Effects.dispatch([["gift", npc]])
+	return "打开礼物：%s" % str(view[1])
 
 func _give(args: PackedStringArray) -> String:
 	if args.is_empty():

@@ -58,10 +58,12 @@
       (persona = "你正在扮演阿笋，渡口村的少年，十四岁。阿笋话少、眼神躲闪，手上总攥着一截旧绳头。他剪断了渡船缆绳——不是为捣乱，而是怕船匠把父亲留下的渡船拖走。被问到渡船时先含糊其辞，慢慢才肯说实话。")
       (schedule = (list
                     (table (from = 6) (to = 11) (at = "village:axun-stand") (activity = 'loitering))
-                    (table (from = 11) (to = 13) (at = "village:inn-yard") (activity = 'lunch))
-                    (table (from = 13) (to = 19) (at = "village:village-square") (activity = 'loitering))
+                    ;; 午饭和午后避开陈婆的 inn-yard / village-square：同一地图同一锚点
+                    ;; 会让两个村民画在一个像素上。告示牌与渡口碑都在他常去的这段村口。
+                    (table (from = 11) (to = 13) (at = "village:board-stand") (activity = 'lunch))
+                    (table (from = 13) (to = 19) (at = "village:ferry-stele") (activity = 'loitering))
                     (table (from = 19) (to = 22) (at = "village:axun-stand") (activity = 'loitering))
-                    (table (from = 22) (to = 6) (at = "village:smith-home") (activity = 'sleep)))))
+                    (table (from = 22) (to = 6) (at = "village:axun-stand") (activity = 'sleep)))))
 
     (ferryman
       (display = "老渡工")

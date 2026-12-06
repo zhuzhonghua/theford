@@ -49,6 +49,9 @@
 ;;   game:buy / game:sell npc-id type n (economy.scm) pay / earn, with bag checks
 ;;   game:economy-audit         (economy.scm) prove buy→craft→sell never pays
 ;;   game:debug-coins n         (economy.scm) deterministic coins (GM/acceptance)
+;;   game:gifts npc-id          (gift.scm) bag rows + villager's taste for the panel
+;;   game:give npc-id item-id   (gift.scm) give one item: bag + 熟识度 only
+;;   game:debug-gift-reset      (gift.scm) clear the day ledger (GM/acceptance)
 ;;   game:drain-effects         (rules.scm) effects queued by tick hooks
 ;;   game:hp                    (combat.scm) player (hp max-hp down?) for hearts
 ;;   game:creature-bite c t     (combat.scm) a creature bites a target via the rules
@@ -94,6 +97,7 @@
 ;;   data/quest-templates.scm  side-quest pool: one row per one-off job
 ;;   data/commissions.scm  notice-board pool: repeating daily jobs + rewards
 ;;   data/economy.scm  item base prices, shop lists, discount tiers, start coins
+;;   data/gifts.scm    villager tastes + gift gains (item families come from tags)
 ;;   data/progress.scm  growth curve: xp threshold -> level / max hp / swing power
 ;;   data/creature-levels.scm  wild creature level curve + affix multipliers
 ;;   data/people.scm  roster: names, personas, canned lines, schedules (see npcs.scm)
@@ -115,6 +119,7 @@
 ;;   life.scm   today's village event: deterministic cast, one line per day
 ;;   relation.scm  how well the player knows each villager: counter -> tier
 ;;   economy.scm   coin purse, shop trades, discount, no-arbitrage audit
+;;   gift.scm   one gift per villager per day: bag item → 熟识度, no other state
 ;;   talk.scm   topic menu, greetings, prompt building, learned lines
 ;;   story.scm  story/fact engine: when -> say/fact/scene, seen.*, invariants
 ;;   save.scm   snapshot / restore of run-time state (host writes it to disk)
@@ -137,6 +142,7 @@
 (require "game.data.quests")
 (require "game.data.commissions")
 (require "game.data.economy")
+(require "game.data.gifts")
 (require "game.time")
 (require "game.llm")
 (require "game.map-text")
@@ -149,6 +155,7 @@
 (require "game.life")
 (require "game.relation")
 (require "game.economy")
+(require "game.gift")
 (require "game.talk")
 (require "game.entities")
 (require "game.rules")
@@ -217,6 +224,7 @@
     "game.data.quests"
     "game.data.commissions"
     "game.data.economy"
+    "game.data.gifts"
     "game.data.people"
     "game.data.rules"
     "game.data.mod"
@@ -252,6 +260,8 @@
   (reset-life!)
   ;; 熟识度 is run-time state: a reload is a fresh boot, like the bag.
   (reset-relations!)
+  ;; Gifting days belong to that same counter: a reload forgets who was paid.
+  (reset-gifts!)
   ;; Place names belong to this boot's data set; reload forgets them.
   (reset-map-text!)
   ;; Story facts depend on quest state and the clock, so reset after those;

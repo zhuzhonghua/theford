@@ -90,6 +90,11 @@ const OPS := {
 	"assert-shop-status": "op_assert_shop_status",
 	"assert-shop-topic": "op_assert_shop_topic",
 	"assert-economy-audit": "op_assert_economy_audit",
+	"assert-gift": "op_assert_gift",
+	"assert-gift-row": "op_assert_gift_row",
+	"assert-gift-status": "op_assert_gift_status",
+	"assert-gift-button": "op_assert_gift_button",
+	"assert-gift-topic": "op_assert_gift_topic",
 	"assert-log-panel-text": "op_assert_log_panel_text",
 	"assert-map-panel-items": "op_assert_map_panel_items",
 	"assert-world-map": "op_assert_world_map",
@@ -2091,6 +2096,94 @@ func op_assert_shop_topic(step: Array, ctx: Object) -> String:
 	if has_trade != want:
 		return "%s 的生意话题期望 %s，实际 %s" % [str(step[1]),
 				str(step[2]), "yes" if has_trade else "no"]
+	return ""
+
+## (assert-gift <npc> [painted-rows]) — 送礼面板画出的就是 Scheme 的背包行。
+func op_assert_gift(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-gift 需要 npc id"
+	var npc := str(step[1])
+	if ctx.main.gift_ui == null or not ctx.main.gift_ui.is_open:
+		return "送礼面板没有打开"
+	var view: Variant = await Game.call_async("game:gifts", [npc])
+	if not (view is Array and view.size() >= 5):
+		return "没有这位住民：" + npc
+	var rows: Array = view[4] if view[4] is Array else []
+	var painted: int = ctx.main.gift_ui.painted_rows()
+	ctx._current.text = "断言：%s 的礼物 %d 行（画出 %d 行）" % [npc, rows.size(), painted]
+	if step.size() >= 3 and painted != int(step[2]):
+		return "送礼面板画出 %d 行，期望 %d 行" % [painted, int(step[2])]
+	if painted != rows.size():
+		return "送礼面板画出 %d 行，Scheme 有 %d 行" % [painted, rows.size()]
+	return ""
+
+## (assert-gift-row <npc> <item> <feeling> [can-give yes|no])
+## 家族与偏好都从 Scheme 来，面板只照画；这里同时断言两者的行数据。
+func op_assert_gift_row(step: Array, ctx: Object) -> String:
+	if step.size() < 4:
+		return "assert-gift-row 需要 npc / 物品 / 偏好"
+	var view: Variant = await Game.call_async("game:gifts", [str(step[1])])
+	if not (view is Array and view.size() >= 5):
+		return "没有这位住民：" + str(step[1])
+	var found: Array = []
+	for row in view[4]:
+		if row is Array and row.size() >= 7 and str(row[0]) == str(step[2]):
+			found = row
+			break
+	if found.is_empty():
+		return "背包里没有 " + str(step[2])
+	ctx._current.text = "断言：%s 对 %s 的偏好 = %s" % [str(step[1]), str(step[2]), str(step[3])]
+	if str(found[4]) != str(step[3]):
+		return "%s 对 %s 的偏好期望 %s，实际 %s" % [str(step[1]), str(step[2]),
+				str(step[3]), str(found[4])]
+	if step.size() >= 5:
+		var want := str(step[4]) == "yes"
+		if bool(found[6]) != want:
+			return "%s 的送出按钮期望 %s，实际 %s" % [str(step[2]),
+					"yes" if want else "no", "yes" if bool(found[6]) else "no"]
+	return ""
+
+## (assert-gift-status <片段>) — 面板必须写出当前档位与今天是否收过礼。
+func op_assert_gift_status(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-gift-status 需要文本片段"
+	if ctx.main.gift_ui == null or not ctx.main.gift_ui.is_open:
+		return "送礼面板没有打开"
+	var text := str(ctx.main.gift_ui.status_text())
+	ctx._current.text = "断言：送礼状态含「%s」" % str(step[1])
+	if str(step[1]) not in text:
+		return "送礼状态「%s」不含「%s」" % [text, str(step[1])]
+	return ""
+
+## (assert-gift-button <文本> [行号]) — 送礼按钮必须说明“送出”还是“明日再来”。
+func op_assert_gift_button(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "assert-gift-button 需要文本片段"
+	if ctx.main.gift_ui == null or not ctx.main.gift_ui.is_open:
+		return "送礼面板没有打开"
+	var row := int(step[2]) if step.size() >= 3 else 0
+	var text := str(ctx.main.gift_ui.give_button_text(row))
+	ctx._current.text = "断言：送礼按钮含「%s」" % str(step[1])
+	if str(step[1]) not in text:
+		return "送礼按钮「%s」不含「%s」" % [text, str(step[1])]
+	return ""
+
+## (assert-gift-topic <npc> yes|no) — 每位住民都有「送点东西」这一条真实入口。
+func op_assert_gift_topic(step: Array, ctx: Object) -> String:
+	if step.size() < 3:
+		return "assert-gift-topic 需要 npc 与有/无"
+	var view: Variant = await Game.call_async("game:topics", [str(step[1])])
+	var has_gift := false
+	if view is Array:
+		for t in view:
+			if t is Array and str(t[0]) == "gift":
+				has_gift = true
+				break
+	var want := str(step[2]) == "yes"
+	ctx._current.text = "断言：%s 的送礼话题 = %s" % [str(step[1]), str(step[2])]
+	if has_gift != want:
+		return "%s 的送礼话题期望 %s，实际 %s" % [str(step[1]), str(step[2]),
+				"yes" if has_gift else "no"]
 	return ""
 
 ## (assert-economy-audit [min-rows]) — 买原料→打造→卖成品不赚钱。

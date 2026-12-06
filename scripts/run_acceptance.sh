@@ -21,7 +21,7 @@ ALL_SCRIPTS=(
   audio bag-pickup combat commission consume container-panel container-persist craft craft-salve creature-body creature-level creatures equipment
   axun-nails dialog-fit economy fell-tree flee forester-traces farshore game-over inventory-panel level oldford map-text world-map hinterland portal prompt quality quests quest-pool \
   quest-pool-smith quest-pool-apothecary quest-pool-innkeeper quest-pool-axun \
-  quest-pool-forester quest-pool-ferryman quest-pool-merchant quest-pool-quick quest-pool-all react life relation
+  quest-pool-forester quest-pool-ferryman quest-pool-merchant quest-pool-quick quest-pool-all react life relation gift
   read-sign reload-scene rumor save volume story story-chain story-narration ui-panels
 )
 
@@ -37,7 +37,7 @@ fi
 PARALLEL=()
 SERIAL=()
 for name in "${SCRIPTS[@]}"; do
-  if [ "$name" = "save" ] || [ "$name" = "story" ] || [ "$name" = "life" ] || [ "$name" = "relation" ] || [ "$name" = "consume" ] || [ "$name" = "map-text" ] || [ "$name" = "commission" ] || [ "$name" = "economy" ] || [ "$name" = "quest-pool" ]; then
+  if [ "$name" = "save" ] || [ "$name" = "story" ] || [ "$name" = "life" ] || [ "$name" = "relation" ] || [ "$name" = "consume" ] || [ "$name" = "map-text" ] || [ "$name" = "commission" ] || [ "$name" = "economy" ] || [ "$name" = "gift" ] || [ "$name" = "quest-pool" ]; then
     SERIAL+=("$name")
   else
     PARALLEL+=("$name")

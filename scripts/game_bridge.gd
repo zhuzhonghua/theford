@@ -356,6 +356,11 @@ func _absorb(fn: String, result: Variant) -> void:
 	# cheap reply the HUD reads at boot, even with the clock paused.
 	if fn == "game:buy" or fn == "game:sell":
 		send("game:coins")
+	# A gift consumes a stack and can cross a 熟识度 tier: refresh both the bag
+	# (the open panel listens to it) and the roster labels on the HUD/C panel.
+	if fn == "game:give":
+		send("game:bag")
+		send("game:people")
 
 func _absorb_status(result: Variant) -> void:
 	if result is Array and result.size() == 6:

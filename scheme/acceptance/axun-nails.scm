@@ -43,5 +43,15 @@
     (list "assert-quest-panel-text" "axun-nails" "完成")
     (list "press" "J")
 
+    (list "note" "午间与傍晚：阿笋和陈婆在村的日程锚点必须错开，不会画在一个人身上" "2.6")
+    (list "gm" "time 11:30")
+    (list "sync-people")
+    (list "assert-npc-plan" "apothecary" "village:inn-yard")
+    (list "assert-npc-plan" "axun" "village:board-stand")
+    (list "gm" "time 18:30")
+    (list "sync-people")
+    (list "assert-npc-plan" "apothecary" "village:village-square")
+    (list "assert-npc-plan" "axun" "village:ferry-stele")
+
     (list "gm" "speed 1")
     (list "note" "验收完成：加数据就多一条可接、可做、可交、可查看的支线" "2.0")))
