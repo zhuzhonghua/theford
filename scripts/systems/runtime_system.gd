@@ -26,6 +26,11 @@ var _react_seen := {}
 var _react_bubble := {}
 var _last_react_weather := ""
 var _last_react_quests := {}
+## 今日村中事: one village event per game day, announced once.
+var _last_life_day := -1
+var _life_announced := -1
+var _life_busy := false
+var _life_suppressed := false
 
 
 func setup(main_node: Node) -> void:
@@ -536,6 +541,32 @@ func _poll_effects() -> void:
 	main._effects_polling = false
 	_apply_effects(effects)
 
+## ---- 今日村中事 (today's village event) --------------------------------------
+## Called when the game day changes. Scheme owns the cast (day + world seed ->
+## a villager and a place from data/life-events.scm) and the wording (the local
+## model, cached per day); this only asks once and shows the line. Pure
+## narration: nothing here touches quests, items, schedules or hp. `force` lets
+## an acceptance replay drive the same path while ambient events are muted.
+func request_life_event(force := false) -> void:
+	if _life_busy or not Game.booted:
+		return
+	if _life_suppressed and not force:
+		return
+	_life_busy = true
+	var reply: Variant = await Game.call_async("game:life", [])
+	_life_busy = false
+	if not (reply is Array) or reply.size() < 2:
+		return
+	var text := str(reply[0])
+	if text == "":
+		return
+	# One announcement per game day: a second ask replays the cache.
+	var today := int(Game.snapshot.get("day", 1))
+	if today == _life_announced:
+		return
+	_life_announced = today
+	_log_line("今日村中事：" + text)
+
 ## ---- NPC reactions ----------------------------------------------------------
 ## Events come from the systems that own them (a felled tree, a finished quest,
 ## a door, the weather). Polling the two state-driven ones here keeps the hook
@@ -546,6 +577,14 @@ func _poll_effects() -> void:
 func _poll_react_events() -> void:
 	if not Game.booted:
 		return
+	# A new game day is one piece of village news. Compared from the snapshot
+	# the shell already has; Scheme picks the cast and writes the line.
+	var today := int(Game.snapshot.get("day", 1))
+	if _last_life_day < 0:
+		_last_life_day = today
+	elif today != _last_life_day:
+		_last_life_day = today
+		request_life_event()
 	var weather := str(Game.snapshot.get("weather", "sun"))
 	if _last_react_weather == "":
 		_last_react_weather = weather
@@ -737,6 +776,9 @@ func react_bubble() -> Dictionary:
 ## front of every scripted RPC); the replay's own `react` step calls force_react.
 func react_suppress(on: bool) -> void:
 	_react_suppressed = on
+	# The daily event runs on the same ambient timer, so a replay mutes it too
+	# and drives it explicitly through the `life` step instead.
+	_life_suppressed = on
 
 ## A restart/hot reload is a fresh take: forget what each villager already said.
 func reset_react() -> void:
@@ -744,6 +786,9 @@ func reset_react() -> void:
 	_react_seen.clear()
 	_last_react_weather = ""
 	_last_react_quests = {}
+	_last_life_day = -1
+	_life_announced = -1
+	_life_busy = false
 	_react_busy = false
 	_react_last_ms = -1000000
 

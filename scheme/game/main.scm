@@ -55,6 +55,9 @@
 ;;   game:narrate beat title lines (talk.scm) one closing narration line + source
 ;;   game:debug-set-narrate-line line (talk.scm) stub narration for acceptance
 ;;   game:react event npc detail  (talk.scm) one spontaneous line + source
+;;   game:life                  (life.scm) today's village event + source + cast
+;;   game:debug-set-life-line line (life.scm) stub today's event for acceptance
+;;   game:debug-life-prompt     (life.scm) the event prompt, without running the model
 ;;   game:debug-react-prompt event npc detail (talk.scm) the reaction prompt, no model
 ;;   game:debug-set-react-line line (talk.scm) stub reaction for acceptance
 ;;   game:debug-tidy text          (llm.scm) deterministic one-line cleanup used by turns
@@ -78,6 +81,7 @@
 ;;   data/catalog.scm asset path mapping: characters, music, sfx, items
 ;;   data/dialogue.scm shared talk text: topic labels, utterances, prompt template
 ;;   data/rumor.scm    which line may be retold by which villager, and how
+;;   data/life-events.scm  daily village event: place whitelist, prompt, fallback
 ;;   data/quests.scm  quest definitions: objectives + stages + rewards (plot chains)
 ;;   data/quest-templates.scm  side-quest pool: one row per one-off job
 ;;   data/commissions.scm  notice-board pool: repeating daily jobs + rewards
@@ -99,6 +103,7 @@
 ;;   quest.scm  multi-quest state machine, objectives, rewards/xp, history
 ;;   progress.scm  player growth: xp -> level -> max hp / swing power
 ;;   time.scm   clock + weather: tick counter, calendar, seeded weather, PRNG
+;;   life.scm   today's village event: deterministic cast, one line per day
 ;;   talk.scm   topic menu, greetings, prompt building, learned lines
 ;;   story.scm  story/fact engine: when -> say/fact/scene, seen.*, invariants
 ;;   save.scm   snapshot / restore of run-time state (host writes it to disk)
@@ -129,6 +134,7 @@
 (require "game.quest")
 (require "game.commission")
 (require "game.story")
+(require "game.life")
 (require "game.talk")
 (require "game.entities")
 (require "game.rules")
@@ -188,6 +194,7 @@
     "game.data.map-text"
     "game.data.reactions"
     "game.data.rumor"
+    "game.data.life-events"
     "game.data.quest-templates"
     "game.data.quests"
     "game.data.commissions"
@@ -219,6 +226,9 @@
   (reset-quest!)
   (reset-commissions!)
   (reset-talk!)
+  ;; Today's village event belongs to this boot's data set (place names and the
+  ;; day it was made for); a reload forgets it and asks again.
+  (reset-life!)
   ;; Place names belong to this boot's data set; reload forgets them.
   (reset-map-text!)
   ;; Story facts depend on quest state and the clock, so reset after those;

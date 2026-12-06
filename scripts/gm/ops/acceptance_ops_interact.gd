@@ -30,6 +30,7 @@ const OPS := {
 	"narrate-stub": "op_narrate_stub",
 	"map-view": "op_map_view",
 	"react-stub": "op_react_stub",
+	"life-stub": "op_life_stub",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -225,6 +226,15 @@ func op_narrate_stub(step: Array, ctx: Object) -> String:
 		return "narrate-stub 缺台词"
 	var r: Variant = await Game.call_async("game:debug-set-narrate-line", [str(step[1])])
 	return "" if r is String else "narrate-stub 没有返回台词"
+
+## Stub today's village event. "" clears it (and the day's cache) so the model
+## writes the next one; a non-empty line also seeds the cache, so the chat
+## prompt can be asserted without running an inference.
+func op_life_stub(step: Array, ctx: Object) -> String:
+	if step.size() < 2:
+		return "life-stub 缺台词"
+	var r: Variant = await Game.call_async("game:debug-set-life-line", [str(step[1])])
+	return "" if r is String else "life-stub 没有返回台词"
 
 func op_react_stub(step: Array, ctx: Object) -> String:
 	# Same contract as narrate-stub: "" clears it and lets the model speak.

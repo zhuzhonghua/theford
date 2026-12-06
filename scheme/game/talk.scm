@@ -21,6 +21,7 @@
 (require "game.story")
 (require "game.entities")
 (require "game.map-text")
+(require "game.life")
 
 ;; ---- topic menu per NPC, depending on its quest's state ---------------------
 ;; The quest giver's menu comes from the current stage's data (the accepted
@@ -84,11 +85,13 @@
   (let* ((now (clock-at *tick*))
          (hour (cadr now))
          (activity (cadr (npc-plan npc hour)))
-         (rum (rumor-prompt npc topic)))
+         (rum (rumor-prompt npc topic))
+         (life (life-prompt-line)))
     (string-fill *prompt-template*
       (list (cons "{persona}" (npc-persona npc))
             (cons "{sys}" (string-append *sys-instruction*
-                                          (if (string=? rum "") "" *rumor-sys*)))
+                                          (if (string=? rum "") "" *rumor-sys*)
+                                          (if (string=? life "") "" *life-sys*)))
             (cons "{quest}" (if qid (qtext qid) "在村里随便走走"))
             (cons "{item}" (if qid (qfield qid 'pack-item "") ""))
             (cons "{carried}" (number->string
@@ -103,6 +106,10 @@
             (cons "{who}" (npc-display npc))
             (cons "{activity}" (situation-label *activity-labels* activity))
             (cons "{story}" (story:prompt-line))
+            ;; Today's village news is read from the day's cache only; the
+            ;; generation happens in game:life (Godot asks once per day), so a
+            ;; dialogue turn never waits for a second inference.
+            (cons "{life}" life)
             (cons "{rumor}" rum)
             (cons "{history}" (hist-recent (or qid 'chat) npc 6))
             (cons "{player}" player-text)))))

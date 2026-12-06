@@ -9,6 +9,7 @@
 ;;   {persona} {sys} {quest} {item} {carried} {status} {reason} {hint}
 ;;   {day} {hour} {minute} {weather} {who} {activity}   <- current situation
 ;;   {story}      notable story facts, so replies follow the narrative
+;;   {life}       today's village event (data/life-events.scm), or a canned one
 ;;   {rumor}      a line another villager already said (data/rumor.scm), or ""
 ;;   {history} {player}
 ;;
@@ -40,6 +41,13 @@
 ;; appends this so the model does not turn a hearsay aside into a monologue.
 (define *rumor-sys*
   "另外，别人传的话只用一句轻轻接上，不要展开复述，不要再讲一遍传闻的内容。")
+
+;; When today's village event is already in the prompt, the NPC may lean on it
+;; once. Without this the model tends to ignore the line entirely and the
+;; player never hears about the day's news; with it too strong every greeting
+;; becomes the same story, so it is explicitly capped at one aside.
+(define *life-sys*
+  "另外，今天村里那件小事（「村里今天」那一行）只在接得上时用一句轻轻带过，不要复述原句，也不要每句都提。")
 
 ;; Situation labels. Keys are the weather/activity symbols used by time.scm and
 ;; people.scm; values are what the villager would actually say out loud.
@@ -76,7 +84,7 @@
   "<|im_start|>system\n{readsys}<|im_end|>\n<|im_start|>user\n物件：{name}\n原文：{text}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}。\n{story}\n请补一句玩家此刻读到的细节。<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
 
 (define *prompt-template*
-  "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{story}\n{rumor}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
+  "<|im_start|>system\n{persona}{sys}<|im_end|>\n<|im_start|>user\n当前任务状态：{quest}\n玩家背包：{item} x{carried}\n刚刚的判定：Scheme 结果={status}，原因={reason}\n{hint}\n当前情境：第{day}天 {hour}:{minute}，天气：{weather}，{who}正在{activity}。\n{story}\n{life}\n{rumor}\n对话记录：\n{history}\n玩家：{player}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>")
 
 ;; Story scenes are authored script; the model may only add one closing
 ;; narration line. Key lines (character speech, quest accept/reject) never go

@@ -33,6 +33,7 @@ const OPS := {
 	"set-map-title": "op_set_map_title",
 	"mod-eval": "op_mod_eval",
 	"react": "op_react",
+	"life": "op_life",
 }
 
 func handle(op: String, step: Array, ctx: Object) -> Variant:
@@ -453,6 +454,15 @@ func op_react(step: Array, ctx: Object) -> String:
 	var ok: bool = await ctx.main.runtime.force_react(event, npc, detail)
 	await ctx._pause(0.3)
 	return "" if ok else "没有 NPC 作出反应（气泡为空）"
+
+## Ask for today's village event through the real path (same request and message
+## stack as the ambient day-change trigger). Forced, because a replay mutes
+## ambient events; the assertions read the message stack afterwards.
+func op_life(_step: Array, ctx: Object) -> String:
+	ctx._current.text = "今日村中事：请村里说一件小事"
+	await ctx.main.runtime.request_life_event(true)
+	await ctx._pause(0.4)
+	return ""
 
 ## Dev-only capability probe: N constrained generations on the current model,
 ## printing parse/validation counts so 0.6B and 1.7B can be compared.

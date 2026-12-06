@@ -21,7 +21,7 @@ ALL_SCRIPTS=(
   audio bag-pickup combat commission consume container-panel container-persist craft craft-salve creature-body creature-level creatures equipment
   axun-nails dialog-fit fell-tree flee forester-traces farshore game-over inventory-panel level oldford map-text world-map hinterland portal prompt quality quests quest-pool \
   quest-pool-smith quest-pool-apothecary quest-pool-innkeeper quest-pool-axun \
-  quest-pool-forester quest-pool-ferryman quest-pool-merchant quest-pool-quick quest-pool-all react
+  quest-pool-forester quest-pool-ferryman quest-pool-merchant quest-pool-quick quest-pool-all react life
   read-sign reload-scene rumor save volume story story-chain story-narration ui-panels
 )
 
@@ -31,13 +31,13 @@ else
   SCRIPTS=("${ALL_SCRIPTS[@]}")
 fi
 
-# save.scm, story.scm, consume.scm, map-text.scm, commission.scm and
+# save.scm, story.scm, consume.scm, map-text.scm, commission.scm, life.scm and
 # quest-pool.scm all use user://save1.scm; running them concurrently makes them
 # overwrite each other's save file.
 PARALLEL=()
 SERIAL=()
 for name in "${SCRIPTS[@]}"; do
-  if [ "$name" = "save" ] || [ "$name" = "story" ] || [ "$name" = "consume" ] || [ "$name" = "map-text" ] || [ "$name" = "commission" ] || [ "$name" = "quest-pool" ]; then
+  if [ "$name" = "save" ] || [ "$name" = "story" ] || [ "$name" = "life" ] || [ "$name" = "consume" ] || [ "$name" = "map-text" ] || [ "$name" = "commission" ] || [ "$name" = "quest-pool" ]; then
     SERIAL+=("$name")
   else
     PARALLEL+=("$name")

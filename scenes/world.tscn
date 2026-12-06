@@ -2424,7 +2424,7 @@ position = Vector2(392, 248)
 metadata/entity_id = "axun"
 metadata/entity_type = "fixture/clue/rope"
 metadata/entity_tags = ["clue", "rope"]
-metadata/entity_props = [["text", "阿笋攥着一截旧绳头，看见你就往怀里藏。"]]
+metadata/entity_props = [["text", "半截旧绳头盘在地上，绳结是新剪的——正是渡船上缺的那一截。"]]
 
 [node name="CoilA" type="Line2D" parent="AxunClue"]
 points = PackedVector2Array(-5, 2, -6, -2, -2, -4, 2, -2, 3, 1, 0, 3, -3, 1)
